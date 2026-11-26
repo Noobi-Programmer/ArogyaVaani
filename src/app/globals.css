@@ -1,1 +1,25 @@
 @import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-lexend), sans-serif;
+  --font-display: var(--font-jakarta), sans-serif;
+  --font-tamil: var(--font-noto-tamil), sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-[#F9F9FF] text-slate-900;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .font-extrabold {
+    font-family: var(--font-jakarta), sans-serif;
+  }
+  .ta {
+    font-family: var(--font-noto-tamil), sans-serif;
+  }
+}
