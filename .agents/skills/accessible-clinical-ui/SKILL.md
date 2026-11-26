@@ -1,29 +1,17 @@
 ---
 name: accessible-clinical-ui
-description: Builds the 4 connected mobile-first screens of ArogyaVaani with WCAG AAA contrast, large visual medicine markers, and Nurse Proxy Mode. Use when creating or styling React components and pages.
+description: Enforces high-contrast, elderly-friendly, 390x844 mobile-first UI design with large touch targets and zero layout shift.
 ---
 
-# Accessible Clinical UI Design System (`src/components/screens/*`)
+# Accessible Clinical & Mobile UI Skill
 
-## Anti-Slop & Accessibility Mandates
-- **No Generic SaaS Slop:** Zero purple/neon gradients, zero tiny badges, zero text inputs required for patients. Use a warm clinical palette (`#FAF9F6` off-white background, `#0F172A` high-contrast slate ink, `#0D9488` clinical teal primary action, `#DC2626` urgent red alert).
-- **Elderly-First Ergonomics:**
-  - Minimum body font size: `18px` (`text-lg`) on patient views.
-  - Minimum interactive touch target: `56px` height (`min-h-14`) with generous `16px` spacing.
-  - Mobile-first container (`max-w-md mx-auto` on patient screens; responsive split view for Doctor Cabin).
-
-## Four Connected Screens (Shared Session Context)
-1. **Screen 1: Waiting Room Intake (`WaitingRoomScreen.tsx`)**
-   - Top segmented switch: **Patient Mode** vs. **Nurse Proxy Mode** (Nurse Mode adds quick vitals/mobility tags and patient-consent confirmation).
-   - Single `72px`-tall **Hold / Tap to Speak** mic button with live waveform + **"Load Tamil/Hinglish Sample"** quick-demo pill.
-   - Displays spoken confirmation card in native script + English preview.
-2. **Screen 2: Live Cabin Bridge (`CabinBridgeScreen.tsx`)**
-   - Doctor panel: 10-second structured clinical brief with expandable **Source Quote Evidence** under every bullet, plus quick-tap clinical questions (*"Any ankle swelling?"*, *"Trouble breathing lying flat?"*) or free text/voice input.
-   - Patient panel: Plays warm female Indic audio automatically and displays large native-script question card + reply mic.
-3. **Screen 3: Doctor Prescription & Visual Markers (`PrescriptionMarkerScreen.tsx`)**
-   - One-tap presets for medicine, dose (`1-0-1`, `1-0-0`, `0-0-1`), and food timing (`Before Food` / `After Food`).
-   - Renders bold **Visual Strip Sticker Badges**: **Yellow Sun** (Morning), **Green Leaf** (Afternoon), **Blue Moon** (Night) with large SVG icons so nurses/pharmacists can tag blister packs immediately.
-4. **Screen 4: Home Voice Companion & Recovery Loop (`HomeCompanionScreen.tsx`)**
-   - Large visual marker cards with one-tap **"Hear Instructions"** speaker buttons.
-   - Two voice actions: **"Ask About My Medicine"** (purpose & side effects) and **"Daily Health Check-In"**.
-   - Live Doctor Tracking Drawer showing patient status (`Active -> Red-Flag Alert -> Cleared`) and instant red alert banner on adverse symptoms.
+## Design Rules
+1. **Viewport First (`390x844`):** Build single-column mobile layouts centered in `max-w-md mx-auto min-h-dvh` with `overflow-x-hidden`.
+2. **High-Contrast Palette:**
+   - Primary Surface: `#FFFFFF` / `#F8FAFC` with `#0F172A` primary text (`>= 14:1` contrast).
+   - High-Visibility Action Accent: `#0F766E` (Teal 700) or `#1D4ED8` (Blue 700) with `#FFFFFF` label text.
+   - Critical Warning Banner: `#FEF2F2` background, `#991B1B` text, `#DC2626` `2px` border.
+3. **Touch & Readability Floor:**
+   - Base body font size: `16px` (`text-base`) minimum; primary status headings `20px–24px`.
+   - Every button, mic trigger, and language selector must be `min-h-[52px] min-w-[52px]` with `gap-3` spacing.
+4. **Voice UX Feedback:** Provide visual pulse/waveform state during recording, explicit transcript confirmation text, and one-tap audio replay.
