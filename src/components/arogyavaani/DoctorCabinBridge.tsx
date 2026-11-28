@@ -13,11 +13,34 @@ const PRESETS = [
   },
 ] as const;
 
-export function DoctorCabinBridge() {
+export interface DoctorCabinBridgeProps {
+  translate?: (question: string) => Promise<string>;
+}
+
+export function DoctorCabinBridge({ translate }: DoctorCabinBridgeProps) {
   const [flashcard, setFlashcard] = useState<{ en: string; ta: string } | null>(
     null
   );
   const [speaking, setSpeaking] = useState(false);
+  const [translating, setTranslating] = useState(false);
+
+  const handleSelectPreset = async (q: { en: string; ta: string }) => {
+    setFlashcard(q);
+    if (!translate) {
+      return;
+    }
+    setTranslating(true);
+    try {
+      const translatedTa = await translate(q.en);
+      if (translatedTa.trim()) {
+        setFlashcard({ en: q.en, ta: translatedTa });
+      }
+    } catch {
+      // Keep preset Tamil translation if API is unavailable
+    } finally {
+      setTranslating(false);
+    }
+  };
 
   const playAloud = async (textTa: string) => {
     setSpeaking(true);
@@ -107,7 +130,7 @@ export function DoctorCabinBridge() {
               <button
                 key={q.en}
                 type="button"
-                onClick={() => setFlashcard(q)}
+                onClick={() => void handleSelectPreset(q)}
                 className="flex min-h-[60px] items-center gap-2.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2.5 text-left text-[0.96rem] font-bold text-slate-900 hover:border-teal-700 hover:bg-teal-50"
               >
                 <MessageSquare className="h-5 w-5 flex-none text-teal-700" />{" "}
@@ -121,7 +144,8 @@ export function DoctorCabinBridge() {
       {flashcard && (
         <div className="mt-[18px] overflow-hidden rounded-3xl border-4 border-teal-700 bg-white">
           <div className="flex items-center gap-2 bg-teal-700 px-4 py-2.5 text-sm font-bold text-white">
-            <Languages className="h-5 w-5" /> Showing to patient
+            <Languages className="h-5 w-5" />{" "}
+            {translating ? "Translating…" : "Showing to patient"}
           </div>
           <div className="px-5 pb-4 pt-6">
             <p className="font-extrabold text-slate-700">{flashcard.en}</p>
