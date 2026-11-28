@@ -1,9 +1,48 @@
-import type { IntakeTranscript } from "@/components/arogyavaani/WaitingRoomIntake";
 import type {
   ClinicalBrief,
   DoctorToPatientResponse,
+  FollowUpQuestion,
+  StoppedMedication,
   SupportedLang,
 } from "@/types/clinical";
+
+export interface IntakeTranscript {
+  transcriptTa: string;
+  transcriptEn: string;
+  symptoms: string[];
+  viaProxy: boolean;
+}
+
+export interface BridgeQuote {
+  ta: string;
+  en: string;
+}
+
+export interface BridgeBrief {
+  patient: {
+    name: string;
+    age: number;
+    language: string;
+    viaProxy: boolean;
+  };
+  chiefComplaint: {
+    summary: string;
+    quote: BridgeQuote;
+  };
+  duration: {
+    summary: string;
+  };
+  currentMeds: string[];
+  stoppedMeds: StoppedMedication[];
+}
+
+export type BridgeQuestion = FollowUpQuestion;
+
+export interface IntakeSessionPayload {
+  intake: IntakeTranscript;
+  bridgeBrief: BridgeBrief;
+  bridgeQuestions: BridgeQuestion[];
+}
 
 interface SttApiPayload {
   ok?: boolean;
@@ -28,6 +67,28 @@ interface DoctorToPatientApiPayload {
   data?: DoctorToPatientResponse;
   error?: { code?: string; message?: string };
 }
+
+const LANG_DISPLAY_MAP: Record<SupportedLang, string> = {
+  "ta-IN": "Tamil",
+  "kn-IN": "Kannada",
+  "hi-IN": "Hindi",
+  "en-IN": "English",
+};
+
+const DEFAULT_BRIDGE_QUESTIONS: BridgeQuestion[] = [
+  {
+    en: "Can you point to exactly where it hurts?",
+    ta: "சரியாக எங்கே வலிக்கிறது என்று காட்ட முடியுமா?",
+  },
+  {
+    en: "When did you first notice this happening?",
+    ta: "இது எப்போது முதன்முதலில் தொடங்கியது?",
+  },
+  {
+    en: "Does it get worse after eating or walking?",
+    ta: "சாப்பிட்ட பிறகோ அல்லது நடக்கும்போதோ இது அதிகமாகிறதா?",
+  },
+];
 
 type AudioContextConstructor = typeof AudioContext;
 
@@ -82,13 +143,13 @@ async function convertToWav(blob: Blob): Promise<Blob> {
     writeUint32(totalLength - 8);
     writeAscii("WAVE");
     writeAscii("fmt ");
-    writeUint32(16); // PCM chunk size
-    writeUint16(1); // PCM format
+    writeUint32(16);
+    writeUint16(1); // PCM
     writeUint16(numChannels);
     writeUint32(audioBuffer.sampleRate);
     writeUint32(audioBuffer.sampleRate * numChannels * bytesPerSample);
     writeUint16(numChannels * bytesPerSample);
-    writeUint16(16); // bits per sample
+    writeUint16(16);
     writeAscii("data");
     writeUint32(dataLength);
 
@@ -117,10 +178,55 @@ async function convertToWav(blob: Blob): Promise<Blob> {
   }
 }
 
+export function buildDemoIntakePayload(viaProxy = false): IntakeSessionPayload {
+  const transcriptTa =
+    "எனக்கு நெஞ்சு வலி வருகிறது. இரண்டு நாட்களாக இருக்கிறது. நடக்கும் போது மூச்சு வாங்குகிறது.";
+  const transcriptEn =
+    "I have chest pain. It has been there for two days. I get breathless when I walk.";
+
+  return {
+    intake: {
+      transcriptTa,
+      transcriptEn,
+      symptoms: ["Chest pain", "2 days", "Breathless on walking", "Speaks Tamil"],
+      viaProxy,
+    },
+    bridgeBrief: {
+      patient: {
+        name: "Lakshmi Narayanan",
+        age: 67,
+        language: "Tamil",
+        viaProxy,
+      },
+      chiefComplaint: {
+        summary: "Central chest discomfort with exertional breathlessness",
+        quote: { ta: transcriptTa, en: transcriptEn },
+      },
+      duration: { summary: "2 days" },
+      currentMeds: [],
+      stoppedMeds: [],
+    },
+    bridgeQuestions: [
+      {
+        en: "Does the pain spread to your left arm, jaw, or back?",
+        ta: "வலி இடது கை, தாடை அல்லது முதுகுக்குப் பரவுகிறதா?",
+      },
+      {
+        en: "Any ankle swelling or breathlessness when lying flat?",
+        ta: "காலில் வீக்கம் அல்லது படுக்கும்போது மூச்சுத் திணறல் உள்ளதா?",
+      },
+      {
+        en: "Have you had sweating or dizziness along with the pain?",
+        ta: "வலியுடன் வியர்வை அல்லது தலைச்சுற்றல் வந்ததா?",
+      },
+    ],
+  };
+}
+
 export async function processIntakeAudio(
   audioBlob: Blob,
   viaProxy = false
-): Promise<IntakeTranscript> {
+): Promise<IntakeSessionPayload> {
   const wavBlob = await convertToWav(audioBlob);
 
   const formData = new FormData();
@@ -144,13 +250,16 @@ export async function processIntakeAudio(
     throw new Error("Empty speech transcript received.");
   }
 
+  const detectedLang: SupportedLang = sttData.languageCode ?? "ta-IN";
+
   const clinicalRes = await fetch("/api/clinical/intake-summary", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       rawTranscript,
-      languageCode: sttData.languageCode ?? "ta-IN",
+      languageCode: detectedLang,
       role: viaProxy ? "nurse_proxy" : "patient",
+      triageGuardrail: "TRAINED_MD_NO_DIAGNOSIS",
     }),
   });
 
@@ -163,11 +272,12 @@ export async function processIntakeAudio(
   }
 
   const brief = clinicalData.data;
-  const firstQuoteEn = brief.evidenceQuotes[0]?.englishTranslation;
+  const firstQuote = brief.evidenceQuotes[0];
+  const englishSummary = firstQuote?.englishTranslation ?? brief.chiefComplaint;
 
-  return {
+  const intake: IntakeTranscript = {
     transcriptTa: rawTranscript,
-    transcriptEn: firstQuoteEn ?? brief.chiefComplaint,
+    transcriptEn: englishSummary,
     symptoms: [
       brief.chiefComplaint,
       `Duration: ${brief.duration}`,
@@ -175,6 +285,34 @@ export async function processIntakeAudio(
     ].filter(Boolean),
     viaProxy,
   };
+
+  const bridgeBrief: BridgeBrief = {
+    patient: {
+      name: "Walk-in Outpatient",
+      age: 67,
+      language: LANG_DISPLAY_MAP[detectedLang],
+      viaProxy,
+    },
+    chiefComplaint: {
+      summary: brief.chiefComplaint,
+      quote: {
+        ta: firstQuote?.originalTranscript ?? rawTranscript,
+        en: englishSummary,
+      },
+    },
+    duration: {
+      summary: brief.duration,
+    },
+    currentMeds: brief.currentMedications,
+    stoppedMeds: brief.stoppedMedications,
+  };
+
+  const bridgeQuestions: BridgeQuestion[] =
+    brief.suggestedFollowUpQuestions && brief.suggestedFollowUpQuestions.length > 0
+      ? brief.suggestedFollowUpQuestions
+      : DEFAULT_BRIDGE_QUESTIONS;
+
+  return { intake, bridgeBrief, bridgeQuestions };
 }
 
 export async function translateDoctorQuestion(

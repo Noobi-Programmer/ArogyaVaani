@@ -2,12 +2,17 @@
 
 import { useState } from "react";
 import { WaitingRoomIntake } from "@/components/arogyavaani/WaitingRoomIntake";
-import { DoctorCabinBridge } from "@/components/arogyavaani/DoctorCabinBridge";
+import {
+  DoctorCabinBridge,
+  type BridgeBrief,
+  type BridgeQuestion,
+} from "@/components/arogyavaani/DoctorCabinBridge";
 import { RxMarkerAssignment } from "@/components/arogyavaani/RxMarkerAssignment";
 import { HomeRecoveryCompanion } from "@/components/arogyavaani/HomeRecoveryCompanion";
 import {
   processIntakeAudio,
   translateDoctorQuestion,
+  type IntakeSessionPayload,
 } from "@/lib/api-client";
 
 const SCREENS = [
@@ -21,17 +26,40 @@ type ScreenId = (typeof SCREENS)[number]["id"];
 
 export default function App() {
   const [active, setActive] = useState<ScreenId>("s1");
+  const [sessionBrief, setSessionBrief] = useState<BridgeBrief | undefined>(
+    undefined
+  );
+  const [sessionQuestions, setSessionQuestions] = useState<
+    BridgeQuestion[] | undefined
+  >(undefined);
+
+  const handleConfirmIntake = (fullPayload: IntakeSessionPayload) => {
+    setSessionBrief(fullPayload.bridgeBrief);
+    setSessionQuestions(fullPayload.bridgeQuestions);
+    setActive("s2");
+  };
 
   return (
     <>
-      {active === "s1" && (
-        <WaitingRoomIntake captureSpeech={processIntakeAudio} />
-      )}
-      {active === "s2" && (
-        <DoctorCabinBridge translate={translateDoctorQuestion} />
-      )}
-      {active === "s3" && <RxMarkerAssignment />}
-      {active === "s4" && <HomeRecoveryCompanion />}
+      <div className={active === "s1" ? "block" : "hidden"}>
+        <WaitingRoomIntake
+          captureSpeech={processIntakeAudio}
+          onConfirm={handleConfirmIntake}
+        />
+      </div>
+      <div className={active === "s2" ? "block" : "hidden"}>
+        <DoctorCabinBridge
+          brief={sessionBrief}
+          presetQuestions={sessionQuestions}
+          translate={translateDoctorQuestion}
+        />
+      </div>
+      <div className={active === "s3" ? "block" : "hidden"}>
+        <RxMarkerAssignment />
+      </div>
+      <div className={active === "s4" ? "block" : "hidden"}>
+        <HomeRecoveryCompanion />
+      </div>
 
       <nav
         aria-label="Screen navigation"

@@ -5,37 +5,35 @@ import { Check, Languages, Mic, RotateCcw, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  buildDemoIntakePayload,
+  type IntakeSessionPayload,
+  type IntakeTranscript,
+} from "@/lib/api-client";
+
+export type { IntakeTranscript };
 
 type IntakeMode = "patient" | "nurse";
 type Phase = "idle" | "recording" | "transcribing" | "review" | "saved";
 
-export interface IntakeTranscript {
-  transcriptTa: string;
-  transcriptEn: string;
-  symptoms: string[];
-  viaProxy: boolean;
-}
-
 export interface WaitingRoomIntakeProps {
-  captureSpeech?: (blob: Blob, viaProxy?: boolean) => Promise<IntakeTranscript>;
+  captureSpeech?: (
+    blob: Blob,
+    viaProxy?: boolean
+  ) => Promise<IntakeSessionPayload>;
+  onConfirm?: (payload: IntakeSessionPayload) => void;
 }
 
 const MAX_RECORDING_SECONDS = 25;
 
-const DEMO_CAPTURE: IntakeTranscript = {
-  transcriptTa:
-    "எனக்கு நெஞ்சு வலி வருகிறது. இரண்டு நாட்களாக இருக்கிறது. நடக்கும் போது மூச்சு வாங்குகிறது.",
-  transcriptEn:
-    "I have chest pain. It has been there for two days. I get breathless when I walk.",
-  symptoms: ["Chest pain", "2 days", "Breathless on walking", "Speaks Tamil"],
-  viaProxy: false,
-};
-
-export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
+export function WaitingRoomIntake({
+  captureSpeech,
+  onConfirm,
+}: WaitingRoomIntakeProps) {
   const [mode, setMode] = useState<IntakeMode>("patient");
   const [phase, setPhase] = useState<Phase>("idle");
   const [secondsLeft, setSecondsLeft] = useState<number>(MAX_RECORDING_SECONDS);
-  const [transcript, setTranscript] = useState<IntakeTranscript | null>(null);
+  const [payload, setPayload] = useState<IntakeSessionPayload | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -75,6 +73,14 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
     }
   }, []);
 
+  const handleConfirm = useCallback(() => {
+    if (!payload) {
+      return;
+    }
+    onConfirm?.(payload);
+    setPhase("saved");
+  }, [onConfirm, payload]);
+
   const toggleMic = async () => {
     if (phase === "transcribing") {
       return;
@@ -86,13 +92,13 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
     }
 
     setErrorMsg(null);
-    setTranscript(null);
+    setPayload(null);
 
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia
     ) {
-      setTranscript({ ...DEMO_CAPTURE, viaProxy: mode === "nurse" });
+      setPayload(buildDemoIntakePayload(mode === "nurse"));
       setPhase("review");
       setErrorMsg("Microphone unavailable; loaded sample intake instead.");
       return;
@@ -134,7 +140,7 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
         }
 
         if (!captureSpeech) {
-          setTranscript({ ...DEMO_CAPTURE, viaProxy });
+          setPayload(buildDemoIntakePayload(viaProxy));
           setPhase("review");
           return;
         }
@@ -142,7 +148,7 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
         setPhase("transcribing");
         try {
           const result = await captureSpeech(blob, viaProxy);
-          setTranscript(result);
+          setPayload(result);
           setPhase("review");
         } catch (err) {
           const msg =
@@ -150,7 +156,7 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
               ? err.message
               : "Could not process voice. Loaded sample fallback.";
           setErrorMsg(msg);
-          setTranscript({ ...DEMO_CAPTURE, viaProxy });
+          setPayload(buildDemoIntakePayload(viaProxy));
           setPhase("review");
         }
       };
@@ -258,7 +264,7 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
           variant="outline"
           onClick={() => {
             setErrorMsg(null);
-            setTranscript({ ...DEMO_CAPTURE, viaProxy: mode === "nurse" });
+            setPayload(buildDemoIntakePayload(mode === "nurse"));
             setPhase("review");
           }}
           className="min-h-[48px] gap-2 rounded-full px-5 text-sm font-bold"
@@ -274,7 +280,7 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
         )}
       </div>
 
-      {transcript && phase === "review" && (
+      {payload && phase === "review" && (
         <Card className="border-2 border-slate-200 shadow-none">
           <CardContent className="p-5">
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-teal-700">
@@ -284,20 +290,20 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
               className="ta mt-3 text-2xl font-semibold leading-relaxed text-slate-900"
               lang="ta"
             >
-              {transcript.transcriptTa}
+              {payload.intake.transcriptTa}
             </p>
             <p className="mt-1.5 text-base font-semibold text-slate-700">
-              {transcript.transcriptEn}
+              {payload.intake.transcriptEn}
             </p>
             <div className="mt-4 flex flex-col gap-3">
               <Button
                 type="button"
-                onClick={() => setPhase("saved")}
+                onClick={handleConfirm}
                 className="min-h-[72px] justify-start gap-3 rounded-2xl bg-teal-700 px-5 text-base font-bold text-white hover:bg-teal-800"
               >
                 <Check className="h-8 w-8" />
                 <span className="flex flex-col items-start leading-tight">
-                  <b>Confirm</b>
+                  <b>Confirm &amp; Send to Doctor</b>
                   <small className="ta text-teal-100" lang="ta">
                     உறுதிப்படுத்து
                   </small>
@@ -315,14 +321,14 @@ export function WaitingRoomIntake({ captureSpeech }: WaitingRoomIntakeProps) {
             <div className="flex-1">
               <b className="block text-lg text-slate-900">Saved — in queue</b>
               <p className="mt-1 text-sm font-semibold text-slate-700">
-                Tamil transcript attached for the doctor.
+                Clinical brief and follow-up questions sent to Doctor&apos;s Bridge.
               </p>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => {
                   setPhase("idle");
-                  setTranscript(null);
+                  setPayload(null);
                   setErrorMsg(null);
                 }}
                 className="mt-3.5 min-h-[64px] w-full justify-start gap-3 rounded-xl border-2 border-teal-700"

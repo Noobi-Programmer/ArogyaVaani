@@ -70,6 +70,12 @@ export const EvidenceQuoteSchema = z.object({
 });
 export type EvidenceQuote = z.infer<typeof EvidenceQuoteSchema>;
 
+export const FollowUpQuestionSchema = z.object({
+  en: z.string().min(1),
+  ta: z.string().min(1),
+});
+export type FollowUpQuestion = z.infer<typeof FollowUpQuestionSchema>;
+
 export const ClinicalBriefSchema = z.object({
   chiefComplaint: z.string().min(1),
   duration: z.string().min(1),
@@ -77,6 +83,7 @@ export const ClinicalBriefSchema = z.object({
   stoppedMedications: z.array(StoppedMedicationSchema),
   evidenceQuotes: z.array(EvidenceQuoteSchema).min(1),
   confidenceScore: z.number().min(0).max(1),
+  suggestedFollowUpQuestions: z.array(FollowUpQuestionSchema).optional(),
 });
 export type ClinicalBrief = z.infer<typeof ClinicalBriefSchema>;
 
