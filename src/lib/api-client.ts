@@ -1,5 +1,9 @@
 import type { IntakeTranscript } from "@/components/arogyavaani/WaitingRoomIntake";
-import type { ClinicalBrief, DoctorToPatientResponse, SupportedLang } from "@/types/clinical";
+import type {
+  ClinicalBrief,
+  DoctorToPatientResponse,
+  SupportedLang,
+} from "@/types/clinical";
 
 interface SttApiPayload {
   ok?: boolean;
@@ -25,12 +29,102 @@ interface DoctorToPatientApiPayload {
   error?: { code?: string; message?: string };
 }
 
+type AudioContextConstructor = typeof AudioContext;
+
+function getAudioContextConstructor(): AudioContextConstructor {
+  const win = window as Window & {
+    webkitAudioContext?: AudioContextConstructor;
+  };
+  const Ctor = window.AudioContext ?? win.webkitAudioContext;
+  if (!Ctor) {
+    throw new Error("AudioContext is unavailable in this browser.");
+  }
+  return Ctor;
+}
+
+/**
+ * Transcodes browser MediaRecorder audio (audio/webm;codecs=opus or audio/mp4)
+ * into uncompressed 16-bit PCM WAV required by Sarvam STT.
+ */
+async function convertToWav(blob: Blob): Promise<Blob> {
+  const AudioCtx = getAudioContextConstructor();
+  const audioContext = new AudioCtx();
+
+  try {
+    const arrayBuffer = await blob.arrayBuffer();
+    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+
+    const numChannels = audioBuffer.numberOfChannels;
+    const frameCount = audioBuffer.length;
+    const bytesPerSample = 2;
+    const dataLength = frameCount * numChannels * bytesPerSample;
+    const totalLength = 44 + dataLength;
+
+    const buffer = new ArrayBuffer(totalLength);
+    const view = new DataView(buffer);
+    let pos = 0;
+
+    const writeUint16 = (val: number) => {
+      view.setUint16(pos, val, true);
+      pos += 2;
+    };
+    const writeUint32 = (val: number) => {
+      view.setUint32(pos, val, true);
+      pos += 4;
+    };
+    const writeAscii = (str: string) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(pos++, str.charCodeAt(i));
+      }
+    };
+
+    writeAscii("RIFF");
+    writeUint32(totalLength - 8);
+    writeAscii("WAVE");
+    writeAscii("fmt ");
+    writeUint32(16); // PCM chunk size
+    writeUint16(1); // PCM format
+    writeUint16(numChannels);
+    writeUint32(audioBuffer.sampleRate);
+    writeUint32(audioBuffer.sampleRate * numChannels * bytesPerSample);
+    writeUint16(numChannels * bytesPerSample);
+    writeUint16(16); // bits per sample
+    writeAscii("data");
+    writeUint32(dataLength);
+
+    const channels: Float32Array[] = [];
+    for (let ch = 0; ch < numChannels; ch++) {
+      channels.push(audioBuffer.getChannelData(ch));
+    }
+
+    for (let offset = 0; offset < frameCount; offset++) {
+      for (let ch = 0; ch < numChannels; ch++) {
+        const channelData = channels[ch];
+        const rawSample = channelData?.[offset] ?? 0;
+        const clamped = Math.max(-1, Math.min(1, rawSample));
+        const int16 =
+          clamped < 0
+            ? Math.round(clamped * 32768)
+            : Math.round(clamped * 32767);
+        view.setInt16(pos, int16, true);
+        pos += 2;
+      }
+    }
+
+    return new Blob([buffer], { type: "audio/wav" });
+  } finally {
+    await audioContext.close().catch(() => undefined);
+  }
+}
+
 export async function processIntakeAudio(
   audioBlob: Blob,
   viaProxy = false
 ): Promise<IntakeTranscript> {
+  const wavBlob = await convertToWav(audioBlob);
+
   const formData = new FormData();
-  formData.append("file", audioBlob, "intake.webm");
+  formData.append("file", wavBlob, "intake.wav");
 
   const sttRes = await fetch("/api/stt", { method: "POST", body: formData });
   const sttData = (await sttRes.json()) as SttApiPayload;
@@ -44,7 +138,7 @@ export async function processIntakeAudio(
     if (sttData.fallbackMode || sttData.needsClarification) {
       throw new Error(
         sttData.clarificationPromptNative ??
-          "Could not hear clearly. Please try again or tap Demo Sample."
+          "Could not hear clearly. Please try again or tap Load Tamil Demo Sample."
       );
     }
     throw new Error("Empty speech transcript received.");
