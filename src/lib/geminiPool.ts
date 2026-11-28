@@ -86,96 +86,107 @@ class GeminiKeyPool {
   public async generateContent(
     options: GeminiGenerateOptions
   ): Promise<GeminiGenerateResult> {
-    const model = options.model ?? "gemini-2.5-flash";
+    const modelsToTry = options.model
+      ? [options.model]
+      : ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
     const timeoutMs = options.timeoutMs ?? 15_000;
     const candidateIndices = this.getAvailableIndices();
     let lastError: Error | null = null;
     let attempts = 0;
 
-    for (const keyIndex of candidateIndices) {
-      attempts++;
-      const apiKey = this.keys[keyIndex];
-      if (!apiKey) {
-        continue;
-      }
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-      const payload: Record<string, unknown> = {
-        contents: options.contents,
-        generationConfig: {
-          temperature: options.temperature ?? 0.2,
-          maxOutputTokens: options.maxOutputTokens ?? 2048,
-          ...(options.responseMimeType
-            ? { responseMimeType: options.responseMimeType }
-            : {}),
-        },
-      };
-
-      if (options.systemInstruction) {
-        payload.systemInstruction = {
-          parts: [{ text: options.systemInstruction }],
-        };
-      }
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-      try {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-
-        clearTimeout(timer);
-
-        if (res.status === 429) {
-          this.markRateLimited(keyIndex, res.headers.get("retry-after"));
-          lastError = new Error(
-            `RESOURCE_EXHAUSTED (429) on GEMINI_API_KEYS[${keyIndex}]`
-          );
+    for (const model of modelsToTry) {
+      for (const keyIndex of candidateIndices) {
+        attempts++;
+        const apiKey = this.keys[keyIndex];
+        if (!apiKey) {
           continue;
         }
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-        if (!res.ok) {
-          const errBody = await res.text().catch(() => "");
-          throw new Error(
-            `Gemini HTTP ${res.status} on key[${keyIndex}]: ${errBody.slice(0, 240)}`
-          );
-        }
-
-        const data = (await res.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
+        const payload: Record<string, unknown> = {
+          contents: options.contents,
+          generationConfig: {
+            temperature: options.temperature ?? 0.2,
+            maxOutputTokens: options.maxOutputTokens ?? 2048,
+            ...(options.responseMimeType
+              ? { responseMimeType: options.responseMimeType }
+              : {}),
+          },
         };
 
-        const text =
-          data.candidates?.[0]?.content?.parts
-            ?.map((p) => p.text ?? "")
-            .join("") ?? "";
-
-        if (!text) {
-          throw new Error(`Empty candidate response on key[${keyIndex}]`);
+        if (options.systemInstruction) {
+          payload.systemInstruction = {
+            parts: [{ text: options.systemInstruction }],
+          };
         }
 
-        return { text, keyIndex, model, attempts };
-      } catch (err) {
-        clearTimeout(timer);
-        lastError = err instanceof Error ? err : new Error(String(err));
-        const msg = lastError.message;
-        if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
-          this.markRateLimited(keyIndex, null);
-          continue;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
+
+          clearTimeout(timer);
+
+          if (res.status === 429) {
+            this.markRateLimited(keyIndex, res.headers.get("retry-after"));
+            lastError = new Error(
+              `RESOURCE_EXHAUSTED (429) on GEMINI_API_KEYS[${keyIndex}]`
+            );
+            continue;
+          }
+
+          if (res.status === 503 || res.status === 404) {
+            const errBody = await res.text().catch(() => "");
+            lastError = new Error(
+              `Gemini HTTP ${res.status} on ${model} key[${keyIndex}]: ${errBody.slice(0, 200)}`
+            );
+            continue;
+          }
+
+          if (!res.ok) {
+            const errBody = await res.text().catch(() => "");
+            throw new Error(
+              `Gemini HTTP ${res.status} on key[${keyIndex}]: ${errBody.slice(0, 240)}`
+            );
+          }
+
+          const data = (await res.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+          };
+
+          const text =
+            data.candidates?.[0]?.content?.parts
+              ?.map((p) => p.text ?? "")
+              .join("") ?? "";
+
+          if (!text) {
+            throw new Error(`Empty candidate response on key[${keyIndex}]`);
+          }
+
+          return { text, keyIndex, model, attempts };
+        } catch (err) {
+          clearTimeout(timer);
+          lastError = err instanceof Error ? err : new Error(String(err));
+          const msg = lastError.message;
+          if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+            this.markRateLimited(keyIndex, null);
+            continue;
+          }
+          if (lastError.name === "AbortError") {
+            continue;
+          }
+          throw lastError;
         }
-        // Failover on abort/network timeouts as well
-        if (lastError.name === "AbortError") {
-          continue;
-        }
-        throw lastError;
       }
     }
 
