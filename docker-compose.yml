@@ -5,8 +5,7 @@ services:
       dockerfile: Dockerfile
     ports:
       - "3000:3000"
-    env_file:
-      - path: .env
-        required: false
     environment:
-      - NODE_ENV=production
+      NODE_ENV: production
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}

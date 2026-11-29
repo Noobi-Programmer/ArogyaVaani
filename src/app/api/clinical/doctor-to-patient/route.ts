@@ -13,42 +13,77 @@ const DoctorToPatientRequestSchema = z.object({
   targetLanguageCode: SupportedLangSchema,
 });
 
+const TRANSLATION_UNAVAILABLE_MAP: Record<SupportedLang, DoctorToPatientResponse> = {
+  'ta-IN': {
+    laymanNativeScript: 'மொழிபெயர்ப்பு கிடைக்கவில்லை — தயவுசெய்து மருத்துவமனை ஊழியரிடம் கேளுங்கள்.',
+    laymanTransliteration:
+      'Mozhipeyarppu kidaikkavillai — thayavuseidhu maruthuvamanai oozhiyaridam kelungal.',
+    reassuranceNote: 'Translation unavailable — please ask clinic staff.',
+    translationUnavailable: true,
+  },
+  'kn-IN': {
+    laymanNativeScript: 'ಅನುವಾದ ಲಭ್ಯವಿಲ್ಲ — ದಯವಿಟ್ಟು ಆಸ್ಪತ್ರೆ ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಿ.',
+    laymanTransliteration:
+      'Anuvaada labhyavilla — dayavittu aaspatre sibbandiyannu keli.',
+    reassuranceNote: 'Translation unavailable — please ask clinic staff.',
+    translationUnavailable: true,
+  },
+  'hi-IN': {
+    laymanNativeScript: 'अनुवाद उपलब्ध नहीं है — कृपया क्लिनिक स्टाफ से पूछें।',
+    laymanTransliteration:
+      'Anuvaad uplabdh nahi hai — kripya clinic staff se poochein.',
+    reassuranceNote: 'Translation unavailable — please ask clinic staff.',
+    translationUnavailable: true,
+  },
+  'en-IN': {
+    laymanNativeScript: 'Translation unavailable — please ask clinic staff.',
+    laymanTransliteration: 'Translation unavailable — please ask clinic staff.',
+    reassuranceNote: 'Translation unavailable — please ask clinic staff.',
+    translationUnavailable: true,
+  },
+};
+
 function buildFallbackTranslation(
   question: string,
   lang: SupportedLang
 ): DoctorToPatientResponse {
+  if (lang === 'en-IN') {
+    return {
+      laymanNativeScript: question,
+      laymanTransliteration: question,
+      reassuranceNote: 'Direct English question.',
+      translationUnavailable: false,
+    };
+  }
+
   const lower = question.toLowerCase();
   if (lower.includes('swelling') || lower.includes('edema')) {
-    const map: Record<SupportedLang, DoctorToPatientResponse> = {
+    const map: Record<Exclude<SupportedLang, 'en-IN'>, DoctorToPatientResponse> = {
       'ta-IN': {
         laymanNativeScript: 'உங்கள் கணுக்கால் அல்லது காலில் வீக்கம் ஏதேனும் இருக்கிறதா?',
-        laymanTransliteration: 'Ungal kanukkaal allathu kaalil veekkam yedhenum irukkiradhaa?',
-        reassuranceNote: 'Simple check for fluid retention.',
+        laymanTransliteration:
+          'Ungal kanukkaal allathu kaalil veekkam yedhenum irukkiradhaa?',
+        reassuranceNote: 'Simple check for ankle swelling.',
+        translationUnavailable: false,
       },
       'kn-IN': {
         laymanNativeScript: 'ನಿಮ್ಮ ಪಾದ ಅಥವಾ ಕಣಕಾಲಿನಲ್ಲಿ ಊತ ಇದೆಯೇ?',
         laymanTransliteration: 'Nimma paada athava kanakaalinalli oota ideye?',
         reassuranceNote: 'Simple check for ankle swelling.',
+        translationUnavailable: false,
       },
       'hi-IN': {
         laymanNativeScript: 'क्या आपके पैरों या टखनों में कोई सूजन महसूस हो रही है?',
-        laymanTransliteration: 'Kya aapke pairon ya takhnon mein koi soojan mehsoos ho rahi hai?',
+        laymanTransliteration:
+          'Kya aapke pairon ya takhnon mein koi soojan mehsoos ho rahi hai?',
         reassuranceNote: 'Simple check for ankle swelling.',
-      },
-      'en-IN': {
-        laymanNativeScript: 'Do you notice any swelling around your ankles or feet?',
-        laymanTransliteration: 'Do you notice any swelling around your ankles or feet?',
-        reassuranceNote: 'Simple check for ankle swelling.',
+        translationUnavailable: false,
       },
     };
     return map[lang];
   }
 
-  return {
-    laymanNativeScript: question,
-    laymanTransliteration: question,
-    reassuranceNote: 'Calm, everyday phrasing for the patient.',
-  };
+  return TRANSLATION_UNAVAILABLE_MAP[lang];
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -104,7 +139,10 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const parsedJson: unknown = JSON.parse(aiResult.text);
     const validated = DoctorToPatientSchema.parse(parsedJson);
-    return NextResponse.json({ ok: true, data: validated }, { status: 200 });
+    return NextResponse.json(
+      { ok: true, data: { ...validated, translationUnavailable: false } },
+      { status: 200 }
+    );
   } catch {
     const fallback = buildFallbackTranslation(
       parsedInput.doctorQuestionEnglish,

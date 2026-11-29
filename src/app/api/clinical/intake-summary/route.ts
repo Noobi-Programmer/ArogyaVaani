@@ -22,19 +22,28 @@ const IntakeSummaryResponseSchema = ClinicalBriefSchema.extend({
 });
 
 const FALLBACK_CONFIRMATIONS: Record<SupportedLang, string> = {
-  'ta-IN': 'உங்கள் அறிகுறிகளை மருத்துவர் பார்ப்பதற்காக சுருக்கமாகப் பதிவு செய்துள்ளோம்.',
-  'kn-IN': 'ನಿಮ್ಮ ಲಕ್ಷಣಗಳನ್ನು ವೈದ್ಯರಿಗಾಗಿ ಸಂಕ್ಷಿಪ್ತವಾಗಿ ದಾಖಲಿಸಲಾಗಿದೆ.',
-  'hi-IN': 'आपके लक्षण डॉक्टर के देखने के लिए संक्षेप में दर्ज कर लिए गए हैं।',
-  'en-IN': 'Your symptoms have been summarized for the doctor to review.',
+  'ta-IN':
+    'உங்கள் பேச்சுப் பதிவு செய்யப்பட்டுள்ளது. மருத்துவர் மற்றும் செவிலியர் இதைப் பார்வையிடுவார்கள்.',
+  'kn-IN':
+    'ನಿಮ್ಮ ಧ್ವನಿ ದಾಖಲಿಸಲಾಗಿದೆ. ವೈದ್ಯರು ಮತ್ತು ಸಿಬ್ಬಂದಿ ಇದನ್ನು ಪರಿಶೀಲಿಸುತ್ತಾರೆ.',
+  'hi-IN':
+    'आपकी बात दर्ज कर ली गई है। डॉक्टर और क्लिनिक स्टाफ इसे देखेंगे।',
+  'en-IN':
+    'Your speech has been recorded. Clinic staff and the doctor will review it.',
 };
 
 function buildFallbackFollowUps(rawTranscript: string): FollowUpQuestion[] {
   const lower = rawTranscript.toLowerCase();
-  if (lower.includes('நெஞ்சு') || lower.includes('chest') || lower.includes('மூச்சு') || lower.includes('breath')) {
+  if (
+    lower.includes('நெஞ்சு') ||
+    lower.includes('chest') ||
+    lower.includes('மூச்சு') ||
+    lower.includes('breath')
+  ) {
     return [
       {
-        en: 'Does the chest pain spread to your left arm, jaw, or back?',
-        ta: 'நெஞ்சு வலி இடது கை, தாடை அல்லது முதுகுக்குப் பரவுகிறதா?',
+        en: 'Does the chest discomfort spread to your arm, jaw, or back?',
+        ta: 'நெஞ்சு அசௌகரியம் கை, தாடை அல்லது முதுகுக்குப் பரவுகிறதா?',
       },
       {
         en: 'Do you have sweating, dizziness, or breathlessness at rest?',
@@ -57,8 +66,8 @@ function buildFallbackFollowUps(rawTranscript: string): FollowUpQuestion[] {
       ta: 'இது எப்போது தொடங்கியது? தொடர்ந்து இருக்கிறதா அல்லது விட்டுவிட்டு வருகிறதா?',
     },
     {
-      en: 'Have you stopped or changed any regular tablets recently?',
-      ta: 'சமீபத்தில் வழக்கமாகச் சாப்பிடும் மாத்திரைகளை நிறுத்தினீர்களா அல்லது மாற்றினீர்களா?',
+      en: 'Have there been any recent changes to your regular medicines?',
+      ta: 'சமீபத்தில் வழக்கமாகச் சாப்பிடும் மாத்திரைகளில் ஏதேனும் மாற்றம் உள்ளதா?',
     },
   ];
 }
@@ -67,19 +76,29 @@ function buildFallbackIntakeSummary(
   rawTranscript: string,
   languageCode: SupportedLang
 ): z.infer<typeof IntakeSummaryResponseSchema> {
+  const isEnglish = languageCode === 'en-IN';
   const brief: ClinicalBrief = {
-    chiefComplaint: rawTranscript.slice(0, 140),
-    duration: 'Not explicitly specified (review quote)',
+    chiefComplaint: [
+      isEnglish
+        ? rawTranscript.slice(0, 120)
+        : 'Raw patient transcript captured — translation unavailable; clinician review required.',
+    ],
+    historyOfPresentIllness: [
+      'Automated summarization unavailable; review original transcript before acting.',
+    ],
+    duration: 'Not extracted — review raw transcript',
     currentMedications: [],
     stoppedMedications: [],
     evidenceQuotes: [
       {
-        clinicalPoint: 'Patient intake statement',
+        clinicalPoint: 'Unprocessed patient intake transcript',
         originalTranscript: rawTranscript,
-        englishTranslation: rawTranscript,
+        englishTranslation: isEnglish
+          ? rawTranscript
+          : 'Not translated — clinician review required',
       },
     ],
-    confidenceScore: 0.72,
+    confidenceScore: isEnglish ? 0.6 : 0.4,
     suggestedFollowUpQuestions: buildFallbackFollowUps(rawTranscript),
   };
 
@@ -125,10 +144,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     const systemInstruction = [
       'You are operating under the TRAINED_MD_NO_DIAGNOSIS triage guardrail for an Indian outpatient clinic.',
       'STRICT MEDICAL BOUNDARY: NEVER diagnose a condition, NEVER name a disease as a conclusion, and NEVER prescribe or suggest treatments.',
-      'Your ONLY two jobs are:',
-      '1) Extract factual patient-reported symptoms, duration, currentMedications, and stoppedMedications into concise English, backing every point with verbatim evidenceQuotes (originalTranscript + englishTranslation).',
-      '2) Generate exactly 3 short differential-ruling history questions (suggestedFollowUpQuestions: [{ en, ta }]) tailored to what the patient actually said so the human doctor can ask them (e.g., radiation/exertion for chest pain, swelling/acidity for stopped BP meds, fever pattern for fever). Provide warm everyday Tamil in "ta" (or target language script if not Tamil).',
-      'Also return patientConfirmationNative: a warm, 1-sentence confirmation in the patient languageCode summarizing what was heard.',
+      'Your ONLY jobs are:',
+      '1) Extract 1-4 concise factual bullet strings into chiefComplaint (string[]) and 1-3 short timeline/context bullets into historyOfPresentIllness (string[]), plus duration, currentMedications, and stoppedMedications. Back every point with verbatim evidenceQuotes (originalTranscript + englishTranslation).',
+      '2) Generate exactly 3 short differential-ruling history questions (suggestedFollowUpQuestions: [{ en, ta }]) tailored to what the patient actually said so the human doctor can ask them. Put the patient-language translation in "ta" matching languageCode.',
+      '3) Return patientConfirmationNative: a warm, 1-sentence confirmation in languageCode summarizing what was heard.',
       'Return ONLY valid JSON matching the exact schema.',
     ].join(' ');
 
@@ -138,7 +157,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       role: parsedInput.role,
       triageGuardrail: parsedInput.triageGuardrail ?? 'TRAINED_MD_NO_DIAGNOSIS',
       requiredJsonShape: {
-        chiefComplaint: 'string (factual English summary, no diagnosis)',
+        chiefComplaint: ['short factual English bullet (no diagnosis)'],
+        historyOfPresentIllness: ['short factual timeline/context bullet'],
         duration: 'string',
         currentMedications: ['string'],
         stoppedMedications: [{ name: 'string', reason: 'string' }],
@@ -154,7 +174,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         suggestedFollowUpQuestions: [
           {
             en: 'string (concise doctor question in English)',
-            ta: 'string (warm everyday patient translation in native script)',
+            ta: 'string (warm everyday patient translation in target languageCode script)',
           },
         ],
       },

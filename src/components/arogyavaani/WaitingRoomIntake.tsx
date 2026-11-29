@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Languages, Mic, RotateCcw, Sparkles } from "lucide-react";
+import { Check, Languages, Mic, Pencil, RotateCcw, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
   buildDemoIntakePayload,
   type IntakeSessionPayload,
   type IntakeTranscript,
 } from "@/lib/api-client";
+import type { PatientSession } from "@/types/clinical";
 
 export type { IntakeTranscript };
 
@@ -17,9 +19,11 @@ type IntakeMode = "patient" | "nurse";
 type Phase = "idle" | "recording" | "transcribing" | "review" | "saved";
 
 export interface WaitingRoomIntakeProps {
+  session: PatientSession;
   captureSpeech?: (
     blob: Blob,
-    viaProxy?: boolean
+    viaProxy?: boolean,
+    patientMeta?: { id: string; name: string; age?: number }
   ) => Promise<IntakeSessionPayload>;
   onConfirm?: (payload: IntakeSessionPayload) => void;
 }
@@ -27,6 +31,7 @@ export interface WaitingRoomIntakeProps {
 const MAX_RECORDING_SECONDS = 25;
 
 export function WaitingRoomIntake({
+  session,
   captureSpeech,
   onConfirm,
 }: WaitingRoomIntakeProps) {
@@ -35,6 +40,8 @@ export function WaitingRoomIntake({
   const [secondsLeft, setSecondsLeft] = useState<number>(MAX_RECORDING_SECONDS);
   const [payload, setPayload] = useState<IntakeSessionPayload | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isEditingSummary, setIsEditingSummary] = useState(false);
+  const [editedSummary, setEditedSummary] = useState("");
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -73,13 +80,36 @@ export function WaitingRoomIntake({
     }
   }, []);
 
+  const populateReview = useCallback((nextPayload: IntakeSessionPayload) => {
+    setPayload(nextPayload);
+    setEditedSummary(nextPayload.bridgeBrief.chiefComplaint.join("\n"));
+    setIsEditingSummary(false);
+    setPhase("review");
+  }, []);
+
   const handleConfirm = useCallback(() => {
     if (!payload) {
       return;
     }
-    onConfirm?.(payload);
+    const editedBullets = editedSummary
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const finalPayload: IntakeSessionPayload =
+      editedBullets.length > 0
+        ? {
+            ...payload,
+            bridgeBrief: {
+              ...payload.bridgeBrief,
+              chiefComplaint: editedBullets,
+            },
+          }
+        : payload;
+
+    onConfirm?.(finalPayload);
     setPhase("saved");
-  }, [onConfirm, payload]);
+  }, [editedSummary, onConfirm, payload]);
 
   const toggleMic = async () => {
     if (phase === "transcribing") {
@@ -98,9 +128,9 @@ export function WaitingRoomIntake({
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia
     ) {
-      setPayload(buildDemoIntakePayload(mode === "nurse"));
-      setPhase("review");
-      setErrorMsg("Microphone unavailable; loaded sample intake instead.");
+      setErrorMsg(
+        "Microphone is unavailable in this browser. Use a Preloaded Demo Sample below."
+      );
       return;
     }
 
@@ -134,30 +164,32 @@ export function WaitingRoomIntake({
 
         const viaProxy = modeRef.current === "nurse";
         if (blob.size === 0) {
-          setErrorMsg("No audio captured. Tap to retry or load demo sample.");
+          setErrorMsg("No audio captured. Tap to retry or load a preloaded sample.");
           setPhase("idle");
           return;
         }
 
         if (!captureSpeech) {
-          setPayload(buildDemoIntakePayload(viaProxy));
-          setPhase("review");
+          setErrorMsg("Live speech handler unavailable. Use Preloaded Demo Sample.");
+          setPhase("idle");
           return;
         }
 
         setPhase("transcribing");
         try {
-          const result = await captureSpeech(blob, viaProxy);
-          setPayload(result);
-          setPhase("review");
+          const result = await captureSpeech(blob, viaProxy, {
+            id: session.id,
+            name: session.name,
+            age: session.age,
+          });
+          populateReview(result);
         } catch (err) {
           const msg =
             err instanceof Error
               ? err.message
-              : "Could not process voice. Loaded sample fallback.";
+              : "Could not process voice. Check API keys or use a Preloaded Demo Sample.";
           setErrorMsg(msg);
-          setPayload(buildDemoIntakePayload(viaProxy));
-          setPhase("review");
+          setPhase("idle");
         }
       };
 
@@ -173,31 +205,34 @@ export function WaitingRoomIntake({
       }, 1000);
     } catch {
       cleanupMedia();
-      setErrorMsg("Microphone permission blocked. Use Sample Patient below.");
+      setErrorMsg(
+        "Microphone permission blocked or missing. Use a Preloaded Demo Sample below."
+      );
       setPhase("idle");
     }
   };
 
   return (
     <div className="mx-auto w-full max-w-md px-4 pb-24">
-      <header className="pt-6">
+      <header className="pt-4">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
           Waiting Room Intake
         </h1>
         <p className="mt-1 text-sm font-semibold text-slate-700">
-          Token 14 · Salem Clinic
+          {session.name}
+          {session.age ? `, ${session.age}` : ""} · {session.languageCode}
         </p>
       </header>
 
       <div
         role="radiogroup"
         aria-label="Intake mode"
-        className="mt-5 grid grid-cols-2 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white"
+        className="mt-4 grid grid-cols-2 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white"
       >
         {(
           [
             { id: "patient", label: "Patient", ta: "நோயாளி" },
-            { id: "nurse", label: "Nurse", ta: "செவிலியர்" },
+            { id: "nurse", label: "Nurse Proxy", ta: "செவிலியர்" },
           ] as const
         ).map((option) => (
           <button
@@ -227,25 +262,25 @@ export function WaitingRoomIntake({
         ))}
       </div>
 
-      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 py-6">
+      <div className="flex flex-col items-center justify-center gap-3 py-6">
         <button
           type="button"
           aria-pressed={isRecording}
           disabled={phase === "transcribing"}
           onClick={() => void toggleMic()}
           className={cn(
-            "relative flex aspect-square w-[min(68vw,280px)] flex-col items-center justify-center gap-2 rounded-full",
+            "relative flex aspect-square w-[min(64vw,260px)] flex-col items-center justify-center gap-2 rounded-full",
             "border-8 border-teal-900 bg-teal-700 text-white outline-2 outline-offset-[5px] outline-slate-300",
             "cursor-pointer transition-transform hover:bg-teal-800 active:scale-[0.98] disabled:opacity-70",
-            isRecording && "bg-teal-800"
+            isRecording && "bg-red-700 border-red-950"
           )}
         >
           <Mic
-            className={cn("h-[72px] w-[72px]", isRecording && "animate-pulse")}
+            className={cn("h-[68px] w-[68px]", isRecording && "animate-pulse")}
           />
           <span className="text-lg font-extrabold">
             {phase === "transcribing"
-              ? "Processing…"
+              ? "Transcribing…"
               : isRecording
                 ? `Tap to stop (${secondsLeft}s)`
                 : "Press & speak"}
@@ -259,22 +294,40 @@ export function WaitingRoomIntake({
           </span>
         </button>
 
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setErrorMsg(null);
-            setPayload(buildDemoIntakePayload(mode === "nurse"));
-            setPhase("review");
-          }}
-          className="min-h-[48px] gap-2 rounded-full px-5 text-sm font-bold"
-        >
-          <Sparkles className="h-4 w-4 text-teal-700" />
-          Load Tamil Demo Sample
-        </Button>
+        <div className="flex w-full flex-col gap-2 pt-2">
+          <p className="text-center text-xs font-bold uppercase tracking-wider text-slate-500">
+            Preloaded Demo Samples (Not From Mic)
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setErrorMsg(null);
+                populateReview(buildDemoIntakePayload(0, mode === "nurse"));
+              }}
+              className="min-h-[48px] gap-1.5 rounded-xl px-3 text-xs font-bold"
+            >
+              <Sparkles className="h-4 w-4 shrink-0 text-teal-700" />
+              Demo: Tamil (ta-IN)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setErrorMsg(null);
+                populateReview(buildDemoIntakePayload(1, mode === "nurse"));
+              }}
+              className="min-h-[48px] gap-1.5 rounded-xl px-3 text-xs font-bold"
+            >
+              <Sparkles className="h-4 w-4 shrink-0 text-teal-700" />
+              Demo: Hinglish (hi-IN)
+            </Button>
+          </div>
+        </div>
 
         {errorMsg && (
-          <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-center text-sm font-semibold text-amber-950">
+          <p className="w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-center text-sm font-semibold text-amber-950">
             {errorMsg}
           </p>
         )}
@@ -282,34 +335,88 @@ export function WaitingRoomIntake({
 
       {payload && phase === "review" && (
         <Card className="border-2 border-slate-200 shadow-none">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-teal-700">
-              <Languages className="h-5 w-5" /> What we heard
+          <CardContent className="space-y-3 p-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-teal-700">
+                <Languages className="h-5 w-5" /> Original Transcript
+              </div>
+              <Badge
+                className={cn(
+                  "text-xs font-bold uppercase",
+                  payload.source === "live"
+                    ? "border-emerald-700 bg-emerald-100 text-emerald-950"
+                    : payload.source === "demo"
+                      ? "border-amber-700 bg-amber-100 text-amber-950"
+                      : "border-orange-700 bg-orange-100 text-orange-950"
+                )}
+              >
+                {payload.source} · {Math.round(payload.bridgeBrief.confidenceScore * 100)}%
+              </Badge>
             </div>
-            <p
-              className="ta mt-3 text-2xl font-semibold leading-relaxed text-slate-900"
-              lang="ta"
-            >
-              {payload.intake.transcriptTa}
+
+            <p className="ta text-xl font-semibold leading-relaxed text-slate-900">
+              {payload.intake.transcriptNative}
             </p>
-            <p className="mt-1.5 text-base font-semibold text-slate-700">
+            <p className="rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-800">
+              <span className="block text-xs font-extrabold uppercase text-slate-500">
+                English Rendering
+              </span>
               {payload.intake.transcriptEn}
             </p>
-            <div className="mt-4 flex flex-col gap-3">
-              <Button
-                type="button"
-                onClick={handleConfirm}
-                className="min-h-[72px] justify-start gap-3 rounded-2xl bg-teal-700 px-5 text-base font-bold text-white hover:bg-teal-800"
-              >
-                <Check className="h-8 w-8" />
-                <span className="flex flex-col items-start leading-tight">
-                  <b>Confirm &amp; Send to Doctor</b>
-                  <small className="ta text-teal-100" lang="ta">
-                    உறுதிப்படுத்து
-                  </small>
+
+            {payload.source === "fallback" && (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">
+                Fallback mode active — please verify or edit summary bullets before sending to doctor.
+              </p>
+            )}
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                  Clinician Summary Bullets
                 </span>
-              </Button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingSummary((prev) => !prev)}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-bold text-teal-800 hover:bg-teal-50"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  {isEditingSummary ? "Done Editing" : "Correct / Edit"}
+                </button>
+              </div>
+              {isEditingSummary ? (
+                <textarea
+                  value={editedSummary}
+                  onChange={(e) => setEditedSummary(e.target.value)}
+                  rows={3}
+                  className="w-full rounded-xl border-2 border-teal-700 p-2.5 text-sm font-semibold text-slate-900"
+                />
+              ) : (
+                <ul className="list-disc space-y-1 pl-5 text-sm font-semibold text-slate-800">
+                  {editedSummary
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((bullet, idx) => (
+                      <li key={idx}>{bullet}</li>
+                    ))}
+                </ul>
+              )}
             </div>
+
+            <Button
+              type="button"
+              onClick={handleConfirm}
+              className="min-h-[64px] w-full justify-start gap-3 rounded-2xl bg-teal-700 px-5 text-base font-bold text-white hover:bg-teal-800"
+            >
+              <Check className="h-7 w-7" />
+              <span className="flex flex-col items-start leading-tight">
+                <b>Confirm &amp; Open Doctor Bridge</b>
+                <small className="ta text-teal-100" lang="ta">
+                  உறுதிப்படுத்து
+                </small>
+              </span>
+            </Button>
           </CardContent>
         </Card>
       )}
@@ -319,9 +426,9 @@ export function WaitingRoomIntake({
           <CardContent className="flex items-start gap-3.5 p-5">
             <Check className="mt-0.5 h-10 w-10 text-teal-700" />
             <div className="flex-1">
-              <b className="block text-lg text-slate-900">Saved — in queue</b>
+              <b className="block text-lg text-slate-900">Confirmed in session</b>
               <p className="mt-1 text-sm font-semibold text-slate-700">
-                Clinical brief and follow-up questions sent to Doctor&apos;s Bridge.
+                Clinical brief and follow-up questions attached to Doctor&apos;s Bridge.
               </p>
               <Button
                 type="button"
@@ -331,9 +438,9 @@ export function WaitingRoomIntake({
                   setPayload(null);
                   setErrorMsg(null);
                 }}
-                className="mt-3.5 min-h-[64px] w-full justify-start gap-3 rounded-xl border-2 border-teal-700"
+                className="mt-3.5 min-h-[56px] w-full justify-start gap-3 rounded-xl border-2 border-teal-700"
               >
-                <RotateCcw className="h-6 w-6 text-teal-700" /> Next Patient
+                <RotateCcw className="h-6 w-6 text-teal-700" /> New Intake
               </Button>
             </div>
           </CardContent>

@@ -1,39 +1,42 @@
+import { SAMPLE_PATIENT_SCENARIOS } from "@/data/samplePatients";
 import type {
+  CheckInTriageResponse,
   ClinicalBrief,
+  DataSource,
   DoctorToPatientResponse,
+  EvidenceQuote,
   FollowUpQuestion,
+  PrescriptionItem,
+  SarvamSttMode,
   StoppedMedication,
+  StripMarker,
   SupportedLang,
 } from "@/types/clinical";
 
 export interface IntakeTranscript {
-  transcriptTa: string;
+  transcriptNative: string;
   transcriptEn: string;
   symptoms: string[];
   viaProxy: boolean;
 }
 
-export interface BridgeQuote {
-  ta: string;
-  en: string;
-}
-
 export interface BridgeBrief {
   patient: {
+    id: string;
     name: string;
-    age: number;
-    language: string;
+    age?: number;
+    languageCode: SupportedLang;
+    languageLabel: string;
     viaProxy: boolean;
   };
-  chiefComplaint: {
-    summary: string;
-    quote: BridgeQuote;
-  };
-  duration: {
-    summary: string;
-  };
+  source: DataSource;
+  confidenceScore: number;
+  chiefComplaint: string[];
+  historyOfPresentIllness: string[];
+  duration: string;
   currentMeds: string[];
   stoppedMeds: StoppedMedication[];
+  evidenceQuotes: EvidenceQuote[];
 }
 
 export type BridgeQuestion = FollowUpQuestion;
@@ -42,11 +45,41 @@ export interface IntakeSessionPayload {
   intake: IntakeTranscript;
   bridgeBrief: BridgeBrief;
   bridgeQuestions: BridgeQuestion[];
+  suggestedPrescriptions?: readonly PrescriptionItem[];
+  source: DataSource;
+  languageCode: SupportedLang;
+  patientName: string;
+  patientAge?: number;
+}
+
+export interface DoctorTranslationResult {
+  laymanNativeScript: string;
+  translationUnavailable: boolean;
+  source: DataSource;
+}
+
+export interface PatientReplyResult {
+  en: string;
+  source: DataSource;
+}
+
+export interface MedicineQaClientResult {
+  questionEn: string;
+  answerNativeScript: string;
+  answerEnglishSummary: string;
+  referencedMarker: StripMarker | null;
+  source: DataSource;
+}
+
+export interface CheckInClientResult extends CheckInTriageResponse {
+  transcriptEn: string;
+  source: DataSource;
 }
 
 interface SttApiPayload {
   ok?: boolean;
   fallbackMode?: boolean;
+  keyMissing?: boolean;
   transcript?: string;
   languageCode?: SupportedLang;
   needsClarification?: boolean;
@@ -68,7 +101,25 @@ interface DoctorToPatientApiPayload {
   error?: { code?: string; message?: string };
 }
 
-const LANG_DISPLAY_MAP: Record<SupportedLang, string> = {
+interface MedicineQaApiPayload {
+  ok?: boolean;
+  fallbackMode?: boolean;
+  data?: {
+    answerNativeScript: string;
+    answerEnglishSummary: string;
+    referencedMarker: StripMarker | null;
+  };
+  error?: { code?: string; message?: string };
+}
+
+interface RecoveryCheckInApiPayload {
+  ok?: boolean;
+  fallbackMode?: boolean;
+  data?: CheckInTriageResponse;
+  error?: { code?: string; message?: string };
+}
+
+export const LANG_DISPLAY_MAP: Record<SupportedLang, string> = {
   "ta-IN": "Tamil",
   "kn-IN": "Kannada",
   "hi-IN": "Hindi",
@@ -85,8 +136,8 @@ const DEFAULT_BRIDGE_QUESTIONS: BridgeQuestion[] = [
     ta: "இது எப்போது முதன்முதலில் தொடங்கியது?",
   },
   {
-    en: "Does it get worse after eating or walking?",
-    ta: "சாப்பிட்ட பிறகோ அல்லது நடக்கும்போதோ இது அதிகமாகிறதா?",
+    en: "Have there been any changes in your regular medicines?",
+    ta: "வழக்கமாகச் சாப்பிடும் மாத்திரைகளில் ஏதேனும் மாற்றம் உள்ளதா?",
   },
 ];
 
@@ -105,7 +156,7 @@ function getAudioContextConstructor(): AudioContextConstructor {
 
 /**
  * Transcodes browser MediaRecorder audio (audio/webm;codecs=opus or audio/mp4)
- * into uncompressed 16-bit PCM WAV required by Sarvam STT.
+ * into uncompressed 16-bit PCM WAV required by Sarvam STT REST endpoint.
  */
 async function convertToWav(blob: Blob): Promise<Blob> {
   const AudioCtx = getAudioContextConstructor();
@@ -144,7 +195,7 @@ async function convertToWav(blob: Blob): Promise<Blob> {
     writeAscii("WAVE");
     writeAscii("fmt ");
     writeUint32(16);
-    writeUint16(1); // PCM
+    writeUint16(1);
     writeUint16(numChannels);
     writeUint32(audioBuffer.sampleRate);
     writeUint32(audioBuffer.sampleRate * numChannels * bytesPerSample);
@@ -178,59 +229,18 @@ async function convertToWav(blob: Blob): Promise<Blob> {
   }
 }
 
-export function buildDemoIntakePayload(viaProxy = false): IntakeSessionPayload {
-  const transcriptTa =
-    "எனக்கு நெஞ்சு வலி வருகிறது. இரண்டு நாட்களாக இருக்கிறது. நடக்கும் போது மூச்சு வாங்குகிறது.";
-  const transcriptEn =
-    "I have chest pain. It has been there for two days. I get breathless when I walk.";
-
-  return {
-    intake: {
-      transcriptTa,
-      transcriptEn,
-      symptoms: ["Chest pain", "2 days", "Breathless on walking", "Speaks Tamil"],
-      viaProxy,
-    },
-    bridgeBrief: {
-      patient: {
-        name: "Lakshmi Narayanan",
-        age: 67,
-        language: "Tamil",
-        viaProxy,
-      },
-      chiefComplaint: {
-        summary: "Central chest discomfort with exertional breathlessness",
-        quote: { ta: transcriptTa, en: transcriptEn },
-      },
-      duration: { summary: "2 days" },
-      currentMeds: [],
-      stoppedMeds: [],
-    },
-    bridgeQuestions: [
-      {
-        en: "Does the pain spread to your left arm, jaw, or back?",
-        ta: "வலி இடது கை, தாடை அல்லது முதுகுக்குப் பரவுகிறதா?",
-      },
-      {
-        en: "Any ankle swelling or breathlessness when lying flat?",
-        ta: "காலில் வீக்கம் அல்லது படுக்கும்போது மூச்சுத் திணறல் உள்ளதா?",
-      },
-      {
-        en: "Have you had sweating or dizziness along with the pain?",
-        ta: "வலியுடன் வியர்வை அல்லது தலைச்சுற்றல் வந்ததா?",
-      },
-    ],
-  };
-}
-
-export async function processIntakeAudio(
+async function uploadAudioForStt(
   audioBlob: Blob,
-  viaProxy = false
-): Promise<IntakeSessionPayload> {
+  mode: SarvamSttMode
+): Promise<{
+  transcript: string;
+  languageCode: SupportedLang;
+  source: DataSource;
+}> {
   const wavBlob = await convertToWav(audioBlob);
-
   const formData = new FormData();
-  formData.append("file", wavBlob, "intake.wav");
+  formData.append("file", wavBlob, "recording.wav");
+  formData.append("mode", mode);
 
   const sttRes = await fetch("/api/stt", { method: "POST", body: formData });
   const sttData = (await sttRes.json()) as SttApiPayload;
@@ -241,23 +251,91 @@ export async function processIntakeAudio(
 
   const rawTranscript = (sttData.transcript ?? "").trim();
   if (!rawTranscript) {
-    if (sttData.fallbackMode || sttData.needsClarification) {
+    if (sttData.keyMissing) {
       throw new Error(
-        sttData.clarificationPromptNative ??
-          "Could not hear clearly. Please try again or tap Load Tamil Demo Sample."
+        "Live speech key (SARVAM_API_KEY) is not configured. Use Preloaded Demo Sample or ask clinic staff."
       );
     }
-    throw new Error("Empty speech transcript received.");
+    if (sttData.needsClarification) {
+      throw new Error(
+        sttData.clarificationPromptNative ??
+          "Low speech confidence or background noise. Please hold the mic closer and repeat."
+      );
+    }
+    throw new Error("Empty speech transcript received. Please try speaking again.");
   }
 
-  const detectedLang: SupportedLang = sttData.languageCode ?? "ta-IN";
+  return {
+    transcript: rawTranscript,
+    languageCode: sttData.languageCode ?? "ta-IN",
+    source: sttData.fallbackMode ? "fallback" : "live",
+  };
+}
+
+export function buildDemoIntakePayload(
+  scenarioIndex = 0,
+  viaProxy = false
+): IntakeSessionPayload {
+  const scenario =
+    SAMPLE_PATIENT_SCENARIOS[scenarioIndex] ?? SAMPLE_PATIENT_SCENARIOS[0];
+  if (!scenario) {
+    throw new Error("No sample patient scenarios configured.");
+  }
+
+  const firstQuote = scenario.clinicalBrief.evidenceQuotes[0];
+  const englishSummary =
+    firstQuote?.englishTranslation ??
+    scenario.clinicalBrief.chiefComplaint.join("; ");
+
+  return {
+    intake: {
+      transcriptNative: scenario.intakeTranscript,
+      transcriptEn: englishSummary,
+      symptoms: scenario.clinicalBrief.chiefComplaint,
+      viaProxy,
+    },
+    bridgeBrief: {
+      patient: {
+        id: scenario.id,
+        name: scenario.patientName,
+        age: scenario.patientAge,
+        languageCode: scenario.languageCode,
+        languageLabel: LANG_DISPLAY_MAP[scenario.languageCode],
+        viaProxy,
+      },
+      source: "demo",
+      confidenceScore: scenario.clinicalBrief.confidenceScore,
+      chiefComplaint: scenario.clinicalBrief.chiefComplaint,
+      historyOfPresentIllness: scenario.clinicalBrief.historyOfPresentIllness,
+      duration: scenario.clinicalBrief.duration,
+      currentMeds: scenario.clinicalBrief.currentMedications,
+      stoppedMeds: scenario.clinicalBrief.stoppedMedications,
+      evidenceQuotes: scenario.clinicalBrief.evidenceQuotes,
+    },
+    bridgeQuestions:
+      scenario.clinicalBrief.suggestedFollowUpQuestions ??
+      DEFAULT_BRIDGE_QUESTIONS,
+    suggestedPrescriptions: scenario.prescriptions,
+    source: "demo",
+    languageCode: scenario.languageCode,
+    patientName: scenario.patientName,
+    patientAge: scenario.patientAge,
+  };
+}
+
+export async function processIntakeAudio(
+  audioBlob: Blob,
+  viaProxy = false,
+  patientMeta?: { id: string; name: string; age?: number }
+): Promise<IntakeSessionPayload> {
+  const stt = await uploadAudioForStt(audioBlob, "codemix");
 
   const clinicalRes = await fetch("/api/clinical/intake-summary", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      rawTranscript,
-      languageCode: detectedLang,
+      rawTranscript: stt.transcript,
+      languageCode: stt.languageCode,
       role: viaProxy ? "nurse_proxy" : "patient",
       triageGuardrail: "TRAINED_MD_NO_DIAGNOSIS",
     }),
@@ -273,52 +351,57 @@ export async function processIntakeAudio(
 
   const brief = clinicalData.data;
   const firstQuote = brief.evidenceQuotes[0];
-  const englishSummary = firstQuote?.englishTranslation ?? brief.chiefComplaint;
+  const englishSummary =
+    firstQuote?.englishTranslation ??
+    brief.chiefComplaint[0] ??
+    "Clinician review required";
 
-  const intake: IntakeTranscript = {
-    transcriptTa: rawTranscript,
-    transcriptEn: englishSummary,
-    symptoms: [
-      brief.chiefComplaint,
-      `Duration: ${brief.duration}`,
-      ...brief.currentMedications,
-    ].filter(Boolean),
-    viaProxy,
-  };
+  const combinedSource: DataSource =
+    stt.source === "fallback" || clinicalData.fallbackMode ? "fallback" : "live";
 
-  const bridgeBrief: BridgeBrief = {
-    patient: {
-      name: "Walk-in Outpatient",
-      age: 67,
-      language: LANG_DISPLAY_MAP[detectedLang],
+  const patientName = patientMeta?.name ?? "Walk-in Outpatient";
+
+  return {
+    intake: {
+      transcriptNative: stt.transcript,
+      transcriptEn: englishSummary,
+      symptoms: brief.chiefComplaint,
       viaProxy,
     },
-    chiefComplaint: {
-      summary: brief.chiefComplaint,
-      quote: {
-        ta: firstQuote?.originalTranscript ?? rawTranscript,
-        en: englishSummary,
+    bridgeBrief: {
+      patient: {
+        id: patientMeta?.id ?? `live-${Date.now()}`,
+        name: patientName,
+        age: patientMeta?.age,
+        languageCode: stt.languageCode,
+        languageLabel: LANG_DISPLAY_MAP[stt.languageCode],
+        viaProxy,
       },
+      source: combinedSource,
+      confidenceScore: brief.confidenceScore,
+      chiefComplaint: brief.chiefComplaint,
+      historyOfPresentIllness: brief.historyOfPresentIllness,
+      duration: brief.duration,
+      currentMeds: brief.currentMedications,
+      stoppedMeds: brief.stoppedMedications,
+      evidenceQuotes: brief.evidenceQuotes,
     },
-    duration: {
-      summary: brief.duration,
-    },
-    currentMeds: brief.currentMedications,
-    stoppedMeds: brief.stoppedMedications,
+    bridgeQuestions:
+      brief.suggestedFollowUpQuestions &&
+      brief.suggestedFollowUpQuestions.length > 0
+        ? brief.suggestedFollowUpQuestions
+        : DEFAULT_BRIDGE_QUESTIONS,
+    source: combinedSource,
+    languageCode: stt.languageCode,
+    patientName,
+    patientAge: patientMeta?.age,
   };
-
-  const bridgeQuestions: BridgeQuestion[] =
-    brief.suggestedFollowUpQuestions && brief.suggestedFollowUpQuestions.length > 0
-      ? brief.suggestedFollowUpQuestions
-      : DEFAULT_BRIDGE_QUESTIONS;
-
-  return { intake, bridgeBrief, bridgeQuestions };
 }
 
 export async function translateDoctorQuestion(
   question: string,
-  targetLanguageCode: SupportedLang = "ta-IN"
-): Promise<string> {
+  targetLanguageCode: SupportedLang
+): Promise<DoctorTranslationResult> {
   const res = await fetch("/api/clinical/doctor-to-patient", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -333,5 +416,79 @@ export async function translateDoctorQuestion(
     throw new Error(payload.error?.message ?? "Translation failed");
   }
 
-  return payload.data.laymanNativeScript;
+  return {
+    laymanNativeScript: payload.data.laymanNativeScript,
+    translationUnavailable: Boolean(payload.data.translationUnavailable),
+    source: payload.fallbackMode ? "fallback" : "live",
+  };
+}
+
+export async function processPatientReply(
+  audioBlob: Blob
+): Promise<PatientReplyResult> {
+  const stt = await uploadAudioForStt(audioBlob, "translate");
+  return {
+    en: stt.transcript,
+    source: stt.source,
+  };
+}
+
+export async function askMedicineQuestion(
+  audioBlob: Blob,
+  languageCode: SupportedLang,
+  activePrescriptions: readonly PrescriptionItem[]
+): Promise<MedicineQaClientResult> {
+  const stt = await uploadAudioForStt(audioBlob, "translate");
+
+  const res = await fetch("/api/clinical/medicine-qa", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      patientQuestionTranscript: stt.transcript,
+      languageCode,
+      activePrescriptions,
+    }),
+  });
+
+  const payload = (await res.json()) as MedicineQaApiPayload;
+  if (!res.ok || !payload.data) {
+    throw new Error(payload.error?.message ?? "Medicine Q&A failed");
+  }
+
+  return {
+    questionEn: stt.transcript,
+    answerNativeScript: payload.data.answerNativeScript,
+    answerEnglishSummary: payload.data.answerEnglishSummary,
+    referencedMarker: payload.data.referencedMarker,
+    source: payload.fallbackMode ? "fallback" : stt.source,
+  };
+}
+
+export async function submitRecoveryCheckin(
+  audioBlob: Blob,
+  languageCode: SupportedLang,
+  activePrescriptions: readonly PrescriptionItem[]
+): Promise<CheckInClientResult> {
+  const stt = await uploadAudioForStt(audioBlob, "translate");
+
+  const res = await fetch("/api/clinical/recovery-checkin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      patientFeedbackTranscript: stt.transcript,
+      languageCode,
+      activePrescriptions,
+    }),
+  });
+
+  const payload = (await res.json()) as RecoveryCheckInApiPayload;
+  if (!res.ok || !payload.data) {
+    throw new Error(payload.error?.message ?? "Recovery check-in failed");
+  }
+
+  return {
+    ...payload.data,
+    transcriptEn: stt.transcript,
+    source: payload.fallbackMode ? "fallback" : stt.source,
+  };
 }

@@ -2,6 +2,7 @@ import {
   SARVAM_SPEAKER_MAP,
   SttResponseSchema,
   SupportedLangSchema,
+  type SarvamSttMode,
   type SupportedLang,
 } from '@/types/clinical';
 
@@ -22,7 +23,7 @@ export const CLINICAL_STT_KEYTERMS: readonly string[] = [
   'Moon',
 ] as const;
 
-export type ClarificationReason = 'low_confidence' | 'ambiguous_marker';
+export type ClarificationReason = 'low_confidence' | 'ambiguous_marker' | 'key_missing';
 
 export interface SttClarificationChoice {
   readonly id: 'yellow_sun' | 'blue_moon';
@@ -32,6 +33,8 @@ export interface SttClarificationChoice {
 export interface SarvamTranscribeResult {
   readonly ok: boolean;
   readonly fallbackMode?: boolean;
+  readonly keyMissing?: boolean;
+  readonly modeUsed: SarvamSttMode;
   readonly requestId: string;
   readonly transcript: string;
   readonly languageCode: SupportedLang;
@@ -45,6 +48,7 @@ export interface SarvamTranscribeResult {
 export interface SarvamSynthesizeResult {
   readonly ok: boolean;
   readonly fallbackToBrowserTts: boolean;
+  readonly keyMissing?: boolean;
   readonly requestId: string | null;
   readonly audioBase64: string | null;
   readonly mimeType: 'audio/mpeg';
@@ -124,20 +128,24 @@ function inspectTranscriptClarity(
 
 export async function transcribeWithSarvam(
   audioBlob: Blob,
-  filename: string
+  filename: string,
+  mode: SarvamSttMode = 'codemix'
 ): Promise<SarvamTranscribeResult> {
   const apiKey = process.env.SARVAM_API_KEY?.trim();
   if (!apiKey) {
     return {
       ok: true,
       fallbackMode: true,
-      requestId: 'local-fallback-stt',
+      keyMissing: true,
+      modeUsed: mode,
+      requestId: 'demo-key-missing-stt',
       transcript: '',
       languageCode: 'ta-IN',
       languageProbability: null,
       needsClarification: true,
-      clarificationReason: 'low_confidence',
-      clarificationPromptNative: LOW_CONFIDENCE_PROMPTS['ta-IN'],
+      clarificationReason: 'key_missing',
+      clarificationPromptNative:
+        'Live voice transcription requires SARVAM_API_KEY. Use Preloaded Demo Sample or ask clinic staff.',
       clarificationChoices: null,
     };
   }
@@ -145,7 +153,7 @@ export async function transcribeWithSarvam(
   const formData = new FormData();
   formData.append('file', audioBlob, filename);
   formData.append('model', 'saaras:v4');
-  formData.append('mode', 'codemix');
+  formData.append('mode', mode);
   formData.append('keyterms', JSON.stringify(CLINICAL_STT_KEYTERMS));
   // Omit language_code intentionally so Sarvam populates language_probability.
 
@@ -182,6 +190,7 @@ export async function transcribeWithSarvam(
 
     return {
       ok: true,
+      modeUsed: mode,
       requestId: parsed.request_id,
       transcript: parsed.transcript,
       languageCode: detectedLang,
@@ -262,6 +271,7 @@ export async function synthesizeWithSarvam(
     return {
       ok: true,
       fallbackToBrowserTts: true,
+      keyMissing: true,
       requestId: null,
       audioBase64: null,
       mimeType: 'audio/mpeg',

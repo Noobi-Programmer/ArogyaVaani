@@ -16,10 +16,16 @@ import { chromium } from "playwright";
     const consoleErrors = [];
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
-    await page.goto("http://localhost:3000", {
+    const baseUrl = process.env.BASE_URL ?? "http://localhost:3000";
+    await page.goto(baseUrl, {
       timeout: 15000,
       waitUntil: "networkidle",
     });
+
+    // Load Demo Sample on Intake -> Confirm -> verifies Screen 2 Bridge updates
+    await page.getByRole("button", { name: /Demo: Tamil/i }).click();
+    await page.getByRole("button", { name: /Confirm & Open Doctor Bridge/i }).click();
+    await page.waitForSelector("text=Chief Complaint");
 
     const tabs = ["1. Intake", "2. Bridge", "3. Rx", "4. Home"];
     for (const label of tabs) {
@@ -34,16 +40,22 @@ import { chromium } from "playwright";
       }
     }
 
+    // Confirm Home Companion received the shared demo prescriptions & no tel:000 exists
+    const tel000Count = await page.locator('a[href="tel:000"]').count();
+    if (tel000Count > 0) {
+      throw new Error("Unsafe tel:000 link still present in DOM!");
+    }
+
     if (consoleErrors.length > 0) {
       throw new Error(`Uncaught page errors: ${consoleErrors.join("; ")}`);
     }
 
     console.log(
-      "[PASS] All 4 screens strict at 390x844. Zero horizontal overflow and zero page errors."
+      "[PASS] All 4 screens + shared demo flow verified at 390x844. Zero overflow, zero tel:000, zero page errors."
     );
   } catch (err) {
     console.log(
-      "[WARN] QA script failed:",
+      "[FAIL] QA script failed:",
       err instanceof Error ? err.message : String(err)
     );
     process.exitCode = 1;

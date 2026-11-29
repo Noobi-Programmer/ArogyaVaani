@@ -3,8 +3,20 @@ import { z } from 'zod';
 export const SupportedLangSchema = z.enum(['ta-IN', 'kn-IN', 'hi-IN', 'en-IN']);
 export type SupportedLang = z.infer<typeof SupportedLangSchema>;
 
+export const SarvamSttModeSchema = z.enum([
+  'transcribe',
+  'translate',
+  'verbatim',
+  'translit',
+  'codemix',
+]);
+export type SarvamSttMode = z.infer<typeof SarvamSttModeSchema>;
+
 export const UserRoleSchema = z.enum(['patient', 'nurse_proxy', 'doctor']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
+
+export const DataSourceSchema = z.enum(['live', 'demo', 'fallback']);
+export type DataSource = z.infer<typeof DataSourceSchema>;
 
 export const VoiceMachineStateSchema = z.enum([
   'idle',
@@ -77,7 +89,8 @@ export const FollowUpQuestionSchema = z.object({
 export type FollowUpQuestion = z.infer<typeof FollowUpQuestionSchema>;
 
 export const ClinicalBriefSchema = z.object({
-  chiefComplaint: z.string().min(1),
+  chiefComplaint: z.array(z.string().min(1)).min(1),
+  historyOfPresentIllness: z.array(z.string().min(1)),
   duration: z.string().min(1),
   currentMedications: z.array(z.string().min(1)),
   stoppedMedications: z.array(StoppedMedicationSchema),
@@ -91,6 +104,7 @@ export const DoctorToPatientSchema = z.object({
   laymanNativeScript: z.string().min(1),
   laymanTransliteration: z.string().min(1),
   reassuranceNote: z.string().min(1),
+  translationUnavailable: z.boolean().optional(),
 });
 export type DoctorToPatientResponse = z.infer<typeof DoctorToPatientSchema>;
 
@@ -105,10 +119,25 @@ export const PrescriptionItemSchema = z.object({
   marker: StripMarkerSchema,
   purposeSimple: z.string().min(1),
   sideEffectsSimple: z.string().min(1),
+  clinicianConfirmed: z.boolean().optional(),
 });
 export type PrescriptionItem = z.infer<typeof PrescriptionItemSchema>;
 
-export const TriageStatusSchema = z.enum(['improving', 'neutral', 'red_flag_alert']);
+export interface PatientSession {
+  readonly id: string;
+  readonly name: string;
+  readonly age?: number;
+  readonly languageCode: SupportedLang;
+  readonly source: DataSource;
+  readonly activePrescriptions: readonly PrescriptionItem[];
+}
+
+export const TriageStatusSchema = z.enum([
+  'improving',
+  'neutral',
+  'clinician_review',
+  'emergency',
+]);
 export type TriageStatus = z.infer<typeof TriageStatusSchema>;
 
 export const CheckInTriageSchema = z.object({
@@ -117,7 +146,11 @@ export const CheckInTriageSchema = z.object({
   patientSpokenGuidance: z.string().min(1),
   doctorAlertBanner: z.string().nullable(),
   shouldPauseDose: z.boolean(),
+  requiresClinicianReview: z.boolean(),
+  isEmergency: z.boolean(),
   matchedRedFlags: z.array(z.string()),
+  negatedFlags: z.array(z.string()).optional(),
+  uncertaintyClarificationNeeded: z.boolean().optional(),
 });
 export type CheckInTriageResponse = z.infer<typeof CheckInTriageSchema>;
 
