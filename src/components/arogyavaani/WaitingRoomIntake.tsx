@@ -215,10 +215,10 @@ export function WaitingRoomIntake({
   return (
     <div className="mx-auto w-full max-w-md px-4 pb-24">
       <header className="pt-4">
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
           Waiting Room Intake
         </h1>
-        <p className="mt-1 text-sm font-semibold text-slate-700">
+        <p className="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
           {session.name}
           {session.age ? `, ${session.age}` : ""} · {session.languageCode}
         </p>
@@ -227,7 +227,7 @@ export function WaitingRoomIntake({
       <div
         role="radiogroup"
         aria-label="Intake mode"
-        className="mt-4 grid grid-cols-2 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white"
+        className="mt-4 grid grid-cols-2 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
       >
         {(
           [
@@ -243,17 +243,17 @@ export function WaitingRoomIntake({
             onClick={() => setMode(option.id)}
             className={cn(
               "flex min-h-[64px] flex-col items-center justify-center gap-0.5 px-4 py-3 font-bold",
-              option.id === "nurse" && "border-l-2 border-slate-200",
+              option.id === "nurse" && "border-l-2 border-slate-200 dark:border-slate-700",
               mode === option.id
                 ? "bg-teal-700 text-white"
-                : "bg-white text-slate-700 hover:bg-teal-50"
+                : "bg-white text-slate-700 hover:bg-teal-50 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             )}
           >
             {option.label}
             <span
               className={cn(
                 "ta text-xs font-bold",
-                mode === option.id ? "text-teal-100" : "text-slate-600"
+                mode === option.id ? "text-teal-100" : "text-slate-600 dark:text-slate-400"
               )}
             >
               {option.ta}
@@ -354,11 +354,11 @@ export function WaitingRoomIntake({
               </Badge>
             </div>
 
-            <p className="ta text-xl font-semibold leading-relaxed text-slate-900">
+            <p className="ta text-xl font-semibold leading-relaxed text-slate-900 dark:text-slate-50">
               {payload.intake.transcriptNative}
             </p>
-            <p className="rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-800">
-              <span className="block text-xs font-extrabold uppercase text-slate-500">
+            <p className="rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+              <span className="block text-xs font-extrabold uppercase text-slate-500 dark:text-slate-400">
                 English Rendering
               </span>
               {payload.intake.transcriptEn}

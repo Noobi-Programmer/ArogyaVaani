@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --font-sans: var(--font-lexend), sans-serif;
   --font-display: var(--font-jakarta), sans-serif;
@@ -8,7 +10,7 @@
 
 @layer base {
   body {
-    @apply bg-[#F9F9FF] text-slate-900;
+    @apply bg-[#F9F9FF] text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-50;
   }
   h1,
   h2,

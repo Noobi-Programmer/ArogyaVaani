@@ -360,15 +360,15 @@ export function DoctorCabinBridge({
     <div className="mx-auto w-full max-w-md px-4 pb-28">
       <header className="pt-4">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
             Doctor&apos;s Cabin Bridge
           </h1>
-          <Badge className="border-teal-700 bg-teal-50 text-xs font-bold text-teal-800">
+          <Badge className="border-teal-700 bg-teal-50 text-xs font-bold text-teal-800 dark:border-teal-500 dark:bg-teal-950 dark:text-teal-200">
             <ShieldAlert className="mr-1 h-3.5 w-3.5" />
             {brief.source.toUpperCase()}
           </Badge>
         </div>
-        <p className="mt-1 text-sm font-semibold text-slate-700">
+        <p className="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
           {brief.patient.name}
           {brief.patient.age ? `, ${brief.patient.age}` : ""} ·{" "}
           {brief.patient.languageLabel} ({activeLang})
@@ -376,18 +376,18 @@ export function DoctorCabinBridge({
         </p>
       </header>
 
-      <Card className="mt-4 border-2 border-slate-200 shadow-none">
+      <Card className="mt-4 border-2 border-slate-200 shadow-none dark:border-slate-700">
         <CardContent className="space-y-4 p-5">
           <section>
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-teal-700">
+              <h2 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-teal-700 dark:text-teal-400">
                 <HeartPulse className="h-[18px] w-[18px]" /> Chief Complaint
               </h2>
-              <span className="text-xs font-bold text-slate-500">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                 Conf: {Math.round(brief.confidenceScore * 100)}%
               </span>
             </div>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-base font-bold text-slate-900">
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-base font-bold text-slate-900 dark:text-slate-50">
               {brief.chiefComplaint.map((bullet, idx) => (
                 <li key={idx}>{bullet}</li>
               ))}
@@ -395,10 +395,10 @@ export function DoctorCabinBridge({
 
             {brief.historyOfPresentIllness.length > 0 && (
               <div className="mt-3">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Timeline &amp; Context
                 </h3>
-                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold text-slate-700">
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold text-slate-700 dark:text-slate-300">
                   {brief.historyOfPresentIllness.map((item, idx) => (
                     <li key={idx}>{item}</li>
                   ))}
@@ -410,14 +410,14 @@ export function DoctorCabinBridge({
               {brief.evidenceQuotes.map((q, idx) => (
                 <div
                   key={idx}
-                  className="flex gap-2.5 rounded-r-xl border-l-[5px] border-teal-700 bg-teal-50 py-2.5 pl-3.5 pr-3"
+                  className="flex gap-2.5 rounded-r-xl border-l-[5px] border-teal-700 bg-teal-50 py-2.5 pl-3.5 pr-3 dark:border-teal-500 dark:bg-teal-950/50"
                 >
-                  <Quote className="mt-0.5 h-5 w-5 flex-none text-teal-700" />
+                  <Quote className="mt-0.5 h-5 w-5 flex-none text-teal-700 dark:text-teal-400" />
                   <div>
-                    <p className="ta text-sm font-bold leading-6 text-teal-950">
+                    <p className="ta text-sm font-bold leading-6 text-teal-950 dark:text-teal-100">
                       {q.originalTranscript}
                     </p>
-                    <p className="mt-0.5 text-xs font-semibold italic text-slate-700">
+                    <p className="mt-0.5 text-xs font-semibold italic text-slate-700 dark:text-slate-300">
                       &ldquo;{q.englishTranslation}&rdquo;
                     </p>
                   </div>
@@ -426,23 +426,23 @@ export function DoctorCabinBridge({
             </div>
           </section>
 
-          <section className="flex items-center gap-2 border-t border-slate-100 pt-3 text-sm font-bold text-slate-800">
-            <Clock className="h-4 w-4 text-teal-700" />
+          <section className="flex items-center gap-2 border-t border-slate-100 pt-3 text-sm font-bold text-slate-800 dark:border-slate-800 dark:text-slate-200">
+            <Clock className="h-4 w-4 text-teal-700 dark:text-teal-400" />
             <span>Duration: {brief.duration}</span>
           </section>
 
           {(brief.currentMeds.length > 0 || brief.stoppedMeds.length > 0) && (
-            <section className="space-y-1.5 border-t border-slate-100 pt-3 text-sm">
-              <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                <Pill className="h-4 w-4 text-teal-700" /> Medications Reported
+            <section className="space-y-1.5 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+              <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                <Pill className="h-4 w-4 text-teal-700 dark:text-teal-400" /> Medications Reported
               </h3>
               {brief.currentMeds.map((med) => (
-                <p key={med} className="font-semibold text-slate-800">
+                <p key={med} className="font-semibold text-slate-800 dark:text-slate-200">
                   • Current: {med}
                 </p>
               ))}
               {brief.stoppedMeds.map((med) => (
-                <p key={med.name} className="font-semibold text-red-700">
+                <p key={med.name} className="font-semibold text-red-700 dark:text-red-400">
                   • Stopped {med.name} ({med.reason})
                 </p>
               ))}
@@ -452,9 +452,9 @@ export function DoctorCabinBridge({
       </Card>
 
       {chatLog.length > 0 && (
-        <Card className="mt-4 border-2 border-slate-200 bg-slate-50 shadow-none">
+        <Card className="mt-4 border-2 border-slate-200 bg-slate-50 shadow-none dark:border-slate-700 dark:bg-slate-900">
           <CardContent className="space-y-2.5 p-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
               Doctor ↔ Patient Conversation Log
             </h2>
             <div className="flex max-h-64 flex-col gap-2.5 overflow-y-auto">
@@ -465,7 +465,7 @@ export function DoctorCabinBridge({
                     "max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm",
                     msg.role === "doctor"
                       ? "self-end rounded-tr-sm bg-teal-700 text-white"
-                      : "self-start rounded-tl-sm border-2 border-slate-200 bg-white text-slate-900"
+                      : "self-start rounded-tl-sm border-2 border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50"
                   )}
                 >
                   <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] font-bold opacity-80">
@@ -487,12 +487,12 @@ export function DoctorCabinBridge({
         </Card>
       )}
 
-      <Card className="mt-4 border-2 border-slate-200 shadow-none">
+      <Card className="mt-4 border-2 border-slate-200 shadow-none dark:border-slate-700">
         <CardContent className="p-5">
-          <h2 className="text-xl font-extrabold text-slate-900">
+          <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-50">
             Ask the patient
           </h2>
-          <p className="mt-0.5 text-xs font-semibold text-slate-600">
+          <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
             Tap a differential-ruling question or type in English
           </p>
           <div className="mt-3.5 flex flex-col gap-2.5">
@@ -502,9 +502,9 @@ export function DoctorCabinBridge({
                 type="button"
                 disabled={translating}
                 onClick={() => void askDoctorQuestion(q.en, q.ta)}
-                className="flex min-h-[56px] items-center gap-2.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2.5 text-left text-[0.95rem] font-bold text-slate-900 hover:border-teal-700 hover:bg-teal-50"
+                className="flex min-h-[56px] items-center gap-2.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2.5 text-left text-[0.95rem] font-bold text-slate-900 hover:border-teal-700 hover:bg-teal-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50 dark:hover:border-teal-500 dark:hover:bg-slate-700"
               >
-                <MessageSquare className="h-5 w-5 flex-none text-teal-700" />
+                <MessageSquare className="h-5 w-5 flex-none text-teal-700 dark:text-teal-400" />
                 <span>{q.en}</span>
               </button>
             ))}
@@ -519,7 +519,7 @@ export function DoctorCabinBridge({
               value={typedQuestion}
               onChange={(e) => setTypedQuestion(e.target.value)}
               placeholder="Type custom question in English…"
-              className="min-h-[48px] flex-1 rounded-xl border-2 border-slate-200 px-3 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none"
+              className="min-h-[48px] flex-1 rounded-xl border-2 border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50"
             />
             <Button
               type="submit"
@@ -534,7 +534,7 @@ export function DoctorCabinBridge({
       </Card>
 
       {flashcard && (
-        <div className="mt-[18px] overflow-hidden rounded-3xl border-4 border-teal-700 bg-white">
+        <div className="mt-[18px] overflow-hidden rounded-3xl border-4 border-teal-700 bg-white dark:border-teal-500 dark:bg-slate-900">
           <div className="flex items-center justify-between bg-teal-700 px-4 py-2.5 text-sm font-bold text-white">
             <span className="flex items-center gap-2">
               <Languages className="h-5 w-5" />
@@ -542,15 +542,15 @@ export function DoctorCabinBridge({
             </span>
           </div>
           <div className="px-5 pb-4 pt-5">
-            <p className="text-sm font-extrabold text-slate-600">
+            <p className="text-sm font-extrabold text-slate-600 dark:text-slate-300">
               {flashcard.en}
             </p>
             <p
               className={cn(
                 "ta mt-2 text-[clamp(1.4rem,5.5vw,2rem)] font-bold leading-[1.55]",
                 flashcard.translationUnavailable
-                  ? "text-amber-900"
-                  : "text-slate-900"
+                  ? "text-amber-900 dark:text-amber-300"
+                  : "text-slate-900 dark:text-slate-50"
               )}
             >
               {flashcard.nativeText}

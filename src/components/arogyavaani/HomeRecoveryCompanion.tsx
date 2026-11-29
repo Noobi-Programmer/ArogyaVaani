@@ -23,17 +23,101 @@ import type {
 } from "@/lib/api-client";
 import {
   STRIP_MARKER_META,
+  type FoodTiming,
   type PatientSession,
   type PrescriptionItem,
   type StripMarker,
   type SupportedLang,
 } from "@/types/clinical";
 
-const GREETINGS: Record<SupportedLang, { native: string; prefix: string }> = {
-  "ta-IN": { native: "வணக்கம்", prefix: "Vanakkam" },
-  "kn-IN": { native: "ನಮಸ್ಕಾರ", prefix: "Namaskara" },
-  "hi-IN": { native: "नमस्ते", prefix: "Namaste" },
-  "en-IN": { native: "Hello", prefix: "Hello" },
+interface HomeLocaleCopy {
+  readonly nativeGreeting: string;
+  readonly greetingPrefix: string;
+  readonly activeMedicinesHeading: string;
+  readonly hearInstructions: string;
+  readonly playingInstructions: string;
+  readonly askMedTitle: string;
+  readonly askMedSub: string;
+  readonly checkinTitle: string;
+  readonly checkinSub: string;
+  readonly beforeFood: string;
+  readonly afterFood: string;
+  readonly markers: Record<StripMarker, string>;
+}
+
+const HOME_COPY: Record<SupportedLang, HomeLocaleCopy> = {
+  "ta-IN": {
+    nativeGreeting: "வணக்கம்",
+    greetingPrefix: "வணக்கம்",
+    activeMedicinesHeading: "உங்கள் மருந்துகள்",
+    hearInstructions: "அறிவுரைகளைக் கேட்க",
+    playingInstructions: "ஒலிக்கிறது…",
+    askMedTitle: "மருந்து பற்றி கேளுங்கள்",
+    askMedSub: "தட்டிப் பேசுங்கள் — மருந்து பெயர் அல்லது நிறத்தைச் சொல்லுங்கள்",
+    checkinTitle: "தினசரி உடல்நிலை பதிவு",
+    checkinSub: "தட்டிப் பேசுங்கள் — இன்று எப்படி உணர்கிறீர்கள்?",
+    beforeFood: "உணவுக்கு முன்",
+    afterFood: "உணவுக்குப் பின்",
+    markers: {
+      yellow_sun: "மஞ்சள் சூரியன் (காலை)",
+      green_leaf: "பச்சை இலை (மதியம்)",
+      blue_moon: "நீல நிலா (இரவு)",
+    },
+  },
+  "hi-IN": {
+    nativeGreeting: "नमस्ते",
+    greetingPrefix: "नमस्ते",
+    activeMedicinesHeading: "आपकी सक्रिय दवाइयाँ",
+    hearInstructions: "निर्देश सुनें",
+    playingInstructions: "सुनाया जा रहा है…",
+    askMedTitle: "दवाई के बारे में पूछें",
+    askMedSub: "दबाकर बोलें — दवाई का नाम या रंग बताएं",
+    checkinTitle: "दैनिक स्वास्थ्य जांच",
+    checkinSub: "दबाकर बोलें — आज आप कैसा महसूस कर रहे हैं?",
+    beforeFood: "खाने से पहले",
+    afterFood: "खाने के बाद",
+    markers: {
+      yellow_sun: "पीला सूरज (सुबह)",
+      green_leaf: "हरा पत्ता (दोपहर)",
+      blue_moon: "नीला चाँद (रात)",
+    },
+  },
+  "kn-IN": {
+    nativeGreeting: "ನಮಸ್ಕಾರ",
+    greetingPrefix: "ನಮಸ್ಕಾರ",
+    activeMedicinesHeading: "ನಿಮ್ಮ ಸಕ್ರಿಯ ಔಷಧಿಗಳು",
+    hearInstructions: "ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
+    playingInstructions: "ಕೇಳಿಸಲಾಗುತ್ತಿದೆ…",
+    askMedTitle: "ಔಷಧಿ ಬಗ್ಗೆ ಕೇಳಿ",
+    askMedSub: "ಒತ್ತಿ ಮಾತನಾಡಿ — ಔಷಧಿಯ ಹೆಸರು ಅಥವಾ ಬಣ್ಣ ಹೇಳಿ",
+    checkinTitle: "ದೈನಂದಿನ ಆರೋಗ್ಯ ತಪಾಸಣೆ",
+    checkinSub: "ಒತ್ತಿ ಮಾತನಾಡಿ — ಇಂದು ನಿಮಗೆ ಹೇಗನಿಸುತ್ತಿದೆ?",
+    beforeFood: "ಊಟಕ್ಕೆ ಮೊದಲು",
+    afterFood: "ಊಟದ ನಂತರ",
+    markers: {
+      yellow_sun: "ಹಳದಿ ಸೂರ್ಯ (ಬೆಳಿಗ್ಗೆ)",
+      green_leaf: "ಹಸಿರು ಎಲೆ (ಮಧ್ಯಾಹ್ನ)",
+      blue_moon: "ನೀಲಿ ಚಂದ್ರ (ರಾತ್ರಿ)",
+    },
+  },
+  "en-IN": {
+    nativeGreeting: "Hello",
+    greetingPrefix: "Hello",
+    activeMedicinesHeading: "Your Active Medicines",
+    hearInstructions: "Hear Instructions",
+    playingInstructions: "Playing instructions…",
+    askMedTitle: "Ask about my medicine",
+    askMedSub: "Tap & Speak — say medicine name or marker color",
+    checkinTitle: "Daily Health Check-in",
+    checkinSub: "Tap & Speak how you feel today",
+    beforeFood: "Before Food",
+    afterFood: "After Food",
+    markers: {
+      yellow_sun: "Yellow Sun (Morning)",
+      green_leaf: "Green Leaf (Afternoon)",
+      blue_moon: "Blue Moon (Night)",
+    },
+  },
 };
 
 const MAX_RECORDING_SECONDS = 25;
@@ -49,6 +133,26 @@ function MarkerIcon({
   if (iconName === "Sun") return <Sun className={className} />;
   if (iconName === "Leaf") return <Leaf className={className} />;
   return <Moon className={className} />;
+}
+
+function buildLocalizedSpokenLine(
+  rx: PrescriptionItem,
+  lang: SupportedLang,
+  copy: HomeLocaleCopy
+): string {
+  const markerText = copy.markers[rx.marker];
+  const timingText =
+    rx.foodTiming === "after_food" ? copy.afterFood : copy.beforeFood;
+  if (lang === "ta-IN") {
+    return `${markerText} குறியீடு உள்ள ${rx.drugName} மாத்திரை, ${timingText} எடுத்துக்கொள்ளவும்.`;
+  }
+  if (lang === "hi-IN") {
+    return `${markerText} वाली ${rx.drugName} गोली, ${timingText} लें।`;
+  }
+  if (lang === "kn-IN") {
+    return `${markerText} ಗುರುತಿನ ${rx.drugName} ಮಾತ್ರೆ, ${timingText} ತೆಗೆದುಕೊಳ್ಳಿ.`;
+  }
+  return `${markerText}: ${rx.drugName}, ${rx.dosagePattern}, ${timingText}. ${rx.purposeSimple}`;
 }
 
 export interface HomeRecoveryCompanionProps {
@@ -274,21 +378,26 @@ export function HomeRecoveryCompanion({
     }
   };
 
-  const greeting = GREETINGS[session.languageCode];
+  const copy = HOME_COPY[session.languageCode];
   const todayFormatted = new Date().toLocaleDateString("en-IN", {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
 
+  const getTimingLabel = (timing: FoodTiming) =>
+    timing === "after_food" ? copy.afterFood : copy.beforeFood;
+
   return (
     <div className="mx-auto w-full max-w-md px-4 pb-28">
       <header className="pt-4">
-        <p className="ta text-xl font-bold text-teal-700">{greeting.native}</p>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-          {greeting.prefix}, {session.name}
+        <p className="ta text-xl font-bold text-teal-700 dark:text-teal-400">
+          {copy.nativeGreeting}
+        </p>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+          {copy.greetingPrefix}, {session.name}
         </h1>
-        <p className="mt-1 text-sm font-semibold text-slate-700">
+        <p className="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
           {todayFormatted} · {session.languageCode}
         </p>
       </header>
@@ -323,16 +432,16 @@ export function HomeRecoveryCompanion({
       {checkinResult &&
         !checkinResult.isEmergency &&
         checkinResult.requiresClinicianReview && (
-          <Card className="mt-4 border-2 border-amber-600 bg-amber-50 shadow-none">
+          <Card className="mt-4 border-2 border-amber-600 bg-amber-50 shadow-none dark:border-amber-500 dark:bg-amber-950/50">
             <CardContent className="space-y-2 p-4">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-900">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-300">
                 <ShieldAlert className="h-5 w-5" /> Clinician Review Needed
               </div>
-              <p className="ta text-base font-bold text-slate-900">
+              <p className="ta text-base font-bold text-slate-900 dark:text-slate-100">
                 {checkinResult.patientSpokenGuidance}
               </p>
               {checkinResult.doctorAlertBanner && (
-                <p className="rounded-lg border border-amber-300 bg-white p-2.5 text-xs font-bold text-slate-800">
+                <p className="rounded-lg border border-amber-300 bg-white p-2.5 text-xs font-bold text-slate-800 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-200">
                   In-app Clinician Alert (not externally dispatched):{" "}
                   {checkinResult.doctorAlertBanner}
                 </p>
@@ -341,15 +450,15 @@ export function HomeRecoveryCompanion({
           </Card>
         )}
 
-      {/* Active Patient Prescriptions */}
+      {/* Active Patient Prescriptions (Localized) */}
       <section className="mt-4 space-y-2.5">
-        <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-          Your Active Medicines ({session.activePrescriptions.length})
+        <h2 className="ta text-sm font-extrabold tracking-wide text-slate-700 dark:text-slate-200">
+          {copy.activeMedicinesHeading} ({session.activePrescriptions.length})
         </h2>
 
         {session.activePrescriptions.length === 0 ? (
-          <Card className="border-2 border-dashed border-slate-300 shadow-none">
-            <CardContent className="p-4 text-sm font-semibold text-slate-600">
+          <Card className="border-2 border-dashed border-slate-300 shadow-none dark:border-slate-700">
+            <CardContent className="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
               No prescription recorded in this demo session yet. Add medicines in{" "}
               <b>3. Rx</b> or load a Preloaded Demo Sample on <b>1. Intake</b>.
             </CardContent>
@@ -357,28 +466,38 @@ export function HomeRecoveryCompanion({
         ) : (
           session.activePrescriptions.map((rx) => {
             const meta = STRIP_MARKER_META[rx.marker];
-            const timingText =
-              rx.foodTiming === "after_food" ? "After Food" : "Before Food";
-            const spokenLine = `${meta.label}: ${rx.drugName}, ${rx.dosagePattern}, ${timingText}. ${rx.purposeSimple}`;
+            const localizedMarker = copy.markers[rx.marker];
+            const localizedTiming = getTimingLabel(rx.foodTiming);
+            const spokenLine = buildLocalizedSpokenLine(
+              rx,
+              session.languageCode,
+              copy
+            );
+
             return (
               <Card
                 key={rx.id}
-                className="border-2 border-slate-200 shadow-none"
+                className="border-2 border-slate-200 shadow-none dark:border-slate-700"
               >
-                <CardContent className="space-y-2 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge className={cn("gap-1.5 px-2.5 py-1 text-xs font-extrabold", meta.badgeClasses)}>
+                <CardContent className="space-y-2.5 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge
+                      className={cn(
+                        "ta gap-1.5 px-3 py-1 text-xs font-extrabold",
+                        meta.badgeClasses
+                      )}
+                    >
                       <MarkerIcon marker={rx.marker} className="h-4 w-4" />
-                      {meta.label}
+                      {localizedMarker}
                     </Badge>
-                    <span className="text-xs font-bold text-slate-600">
-                      {rx.dosagePattern} · {timingText}
+                    <span className="ta text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {rx.dosagePattern} · {localizedTiming}
                     </span>
                   </div>
-                  <div className="text-lg font-extrabold text-slate-900">
+                  <div className="text-lg font-extrabold text-slate-900 dark:text-slate-50">
                     {rx.drugName}
                   </div>
-                  <p className="text-sm font-semibold text-slate-700">
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                     {rx.purposeSimple}
                   </p>
                   <Button
@@ -388,12 +507,12 @@ export function HomeRecoveryCompanion({
                     onClick={() =>
                       void speakText(rx.id, spokenLine, session.languageCode)
                     }
-                    className="min-h-[48px] w-full justify-start gap-2 rounded-xl text-sm font-bold"
+                    className="ta min-h-[48px] w-full justify-start gap-2 rounded-xl text-sm font-bold"
                   >
-                    <Volume2 className="h-5 w-5 text-teal-700" />
+                    <Volume2 className="h-5 w-5 text-teal-700 dark:text-teal-400" />
                     {speakingId === rx.id
-                      ? "Playing instructions…"
-                      : "Hear Instructions"}
+                      ? copy.playingInstructions
+                      : copy.hearInstructions}
                   </Button>
                 </CardContent>
               </Card>
@@ -406,30 +525,33 @@ export function HomeRecoveryCompanion({
       <div className="mt-5 flex flex-col gap-3">
         <Button
           type="button"
-          disabled={phase === "processing" || (phase === "recording" && activeAction !== "qa")}
+          disabled={
+            phase === "processing" ||
+            (phase === "recording" && activeAction !== "qa")
+          }
           onClick={() => void triggerVoiceAction("qa")}
           className={cn(
-            "min-h-[72px] w-full justify-start gap-3 rounded-2xl px-5 text-base font-bold text-white",
+            "min-h-[76px] w-full justify-start gap-3 rounded-2xl px-5 text-base font-bold text-white",
             phase === "recording" && activeAction === "qa"
               ? "bg-red-600 hover:bg-red-700"
-              : "bg-teal-700 hover:bg-teal-800"
+              : "bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
           )}
         >
           {phase === "recording" && activeAction === "qa" ? (
-            <Square className="h-7 w-7 fill-white" />
+            <Square className="h-7 w-7 shrink-0 fill-white" />
           ) : (
-            <Mic className="h-7 w-7" />
+            <Mic className="h-7 w-7 shrink-0" />
           )}
-          <span className="flex flex-col items-start leading-tight">
-            <b>
+          <span className="flex flex-col items-start text-left leading-tight">
+            <b className="ta">
               {phase === "processing" && activeAction === "qa"
                 ? "Checking prescription…"
                 : phase === "recording" && activeAction === "qa"
                   ? `Tap to stop (${secondsLeft}s)`
-                  : "Ask about my medicine"}
+                  : copy.askMedTitle}
             </b>
-            <small className="ta text-xs opacity-90">
-              Speak medicine name or marker color
+            <small className="ta mt-0.5 whitespace-normal text-xs font-medium opacity-90">
+              {copy.askMedSub}
             </small>
           </span>
         </Button>
@@ -443,56 +565,59 @@ export function HomeRecoveryCompanion({
           }
           onClick={() => void triggerVoiceAction("checkin")}
           className={cn(
-            "min-h-[72px] w-full justify-start gap-3 rounded-2xl border-2 px-5 text-base font-bold",
+            "min-h-[76px] w-full justify-start gap-3 rounded-2xl border-2 px-5 text-base font-bold",
             phase === "recording" && activeAction === "checkin"
-              ? "border-red-700 bg-red-50 text-red-900"
-              : "border-teal-700 bg-white text-slate-900 hover:bg-teal-50"
+              ? "border-red-700 bg-red-50 text-red-900 dark:border-red-500 dark:bg-red-950/60 dark:text-red-100"
+              : "border-teal-700 bg-white text-slate-900 hover:bg-teal-50 dark:border-teal-500 dark:bg-slate-900 dark:text-slate-50 dark:hover:bg-slate-800"
           )}
         >
           {phase === "recording" && activeAction === "checkin" ? (
-            <Square className="h-7 w-7 fill-red-700 text-red-700" />
+            <Square className="h-7 w-7 shrink-0 fill-red-700 text-red-700" />
           ) : (
-            <Stethoscope className="h-7 w-7 text-teal-700" />
+            <div className="flex shrink-0 items-center gap-1">
+              <Mic className="h-6 w-6 text-teal-700 dark:text-teal-400" />
+              <Stethoscope className="h-6 w-6 text-teal-700 dark:text-teal-400" />
+            </div>
           )}
-          <span className="flex flex-col items-start leading-tight">
-            <b>
+          <span className="flex flex-col items-start text-left leading-tight">
+            <b className="ta">
               {phase === "processing" && activeAction === "checkin"
                 ? "Evaluating check-in…"
                 : phase === "recording" && activeAction === "checkin"
                   ? `Tap to stop (${secondsLeft}s)`
-                  : "Daily Health Check-in"}
+                  : copy.checkinTitle}
             </b>
-            <small className="text-xs font-semibold text-slate-600">
-              Speak how you feel today
+            <small className="ta mt-0.5 whitespace-normal text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {copy.checkinSub}
             </small>
           </span>
         </Button>
       </div>
 
       {errorMsg && (
-        <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-950">
+        <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-100">
           {errorMsg}
         </p>
       )}
 
       {qaResult && (
-        <Card className="mt-4 border-2 border-teal-700 shadow-none">
+        <Card className="mt-4 border-2 border-teal-700 shadow-none dark:border-teal-500">
           <CardContent className="space-y-2 p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-teal-700">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-400">
                 Medicine Answer
               </span>
               <Badge className="text-xs font-bold uppercase">
                 {qaResult.source}
               </Badge>
             </div>
-            <p className="text-xs font-semibold italic text-slate-600">
+            <p className="text-xs font-semibold italic text-slate-600 dark:text-slate-300">
               Heard: &ldquo;{qaResult.questionEn}&rdquo;
             </p>
-            <p className="ta text-lg font-bold text-slate-900">
+            <p className="ta text-lg font-bold text-slate-900 dark:text-slate-50">
               {qaResult.answerNativeScript}
             </p>
-            <p className="text-sm font-semibold text-slate-700">
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
               {qaResult.answerEnglishSummary}
             </p>
             <Button
@@ -507,27 +632,27 @@ export function HomeRecoveryCompanion({
               }
               className="min-h-[48px] gap-2 rounded-xl text-sm font-bold"
             >
-              <Volume2 className="h-4 w-4 text-teal-700" /> Replay Audio
+              <Volume2 className="h-4 w-4 text-teal-700 dark:text-teal-400" /> Replay Audio
             </Button>
           </CardContent>
         </Card>
       )}
 
       {checkinResult && (
-        <Card className="mt-4 border-2 border-slate-200 shadow-none">
+        <Card className="mt-4 border-2 border-slate-200 shadow-none dark:border-slate-700">
           <CardContent className="space-y-2 p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 Daily Check-in Outcome
               </span>
               <Badge className="text-xs font-bold uppercase">
                 {checkinResult.status} · {checkinResult.source}
               </Badge>
             </div>
-            <p className="text-xs font-semibold italic text-slate-600">
+            <p className="text-xs font-semibold italic text-slate-600 dark:text-slate-300">
               Heard: &ldquo;{checkinResult.transcriptEn}&rdquo;
             </p>
-            <p className="ta text-base font-bold text-slate-900">
+            <p className="ta text-base font-bold text-slate-900 dark:text-slate-50">
               {checkinResult.patientSpokenGuidance}
             </p>
           </CardContent>
