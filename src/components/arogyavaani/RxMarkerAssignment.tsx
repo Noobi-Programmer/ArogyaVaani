@@ -32,33 +32,23 @@ const MARKER_LIST: readonly StripMarker[] = [
   "blue_moon",
 ];
 
-type DoseCount = 0 | 1 | 2;
-const DOSE_COUNTS: readonly DoseCount[] = [0, 1, 2];
-
-const QUICK_SCHEDULES: readonly {
+const SCHEDULE_OPTIONS: readonly {
+  readonly id: string;
   readonly label: string;
-  readonly m: DoseCount;
-  readonly a: DoseCount;
-  readonly n: DoseCount;
+  readonly markers: readonly StripMarker[];
 }[] = [
-  { label: "1-0-0", m: 1, a: 0, n: 0 },
-  { label: "0-1-0", m: 0, a: 1, n: 0 },
-  { label: "0-0-1", m: 0, a: 0, n: 1 },
-  { label: "1-0-1", m: 1, a: 0, n: 1 },
-  { label: "1-1-1", m: 1, a: 1, n: 1 },
+  { id: "1-0-0", label: "Morning", markers: ["yellow_sun"] },
+  { id: "0-1-0", label: "Afternoon", markers: ["green_leaf"] },
+  { id: "0-0-1", label: "Night", markers: ["blue_moon"] },
+  { id: "1-1-0", label: "Morn+Aft", markers: ["yellow_sun", "green_leaf"] },
+  { id: "1-0-1", label: "Morn+Night", markers: ["yellow_sun", "blue_moon"] },
+  { id: "0-1-1", label: "Aft+Night", markers: ["green_leaf", "blue_moon"] },
+  {
+    id: "1-1-1",
+    label: "3x Daily",
+    markers: ["yellow_sun", "green_leaf", "blue_moon"],
+  },
 ] as const;
-
-function markersFromSchedule(
-  m: DoseCount,
-  a: DoseCount,
-  n: DoseCount
-): StripMarker[] {
-  const next: StripMarker[] = [];
-  if (m > 0) next.push("yellow_sun");
-  if (a > 0) next.push("green_leaf");
-  if (n > 0) next.push("blue_moon");
-  return next.length > 0 ? next : ["yellow_sun"];
-}
 
 function getRxMarkers(rx: PrescriptionItem): readonly StripMarker[] {
   return rx.markers && rx.markers.length > 0 ? rx.markers : [rx.marker];
@@ -93,9 +83,7 @@ export function RxMarkerAssignment({
   onConfirmPreview,
 }: RxMarkerAssignmentProps) {
   const [drugName, setDrugName] = useState("Amlodipine 5mg");
-  const [morningDose, setMorningDose] = useState<DoseCount>(1);
-  const [afternoonDose, setAfternoonDose] = useState<DoseCount>(0);
-  const [nightDose, setNightDose] = useState<DoseCount>(0);
+  const [dosagePattern, setDosagePattern] = useState("1-0-0");
   const [foodTiming, setFoodTiming] = useState<FoodTiming>("after_food");
   const [selectedMarkers, setSelectedMarkers] = useState<StripMarker[]>([
     "yellow_sun",
@@ -105,13 +93,12 @@ export function RxMarkerAssignment({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const dosagePattern = `${morningDose}-${afternoonDose}-${nightDose}`;
-
-  const updateSchedule = (m: DoseCount, a: DoseCount, n: DoseCount) => {
-    setMorningDose(m);
-    setAfternoonDose(a);
-    setNightDose(n);
-    setSelectedMarkers(markersFromSchedule(m, a, n));
+  const selectScheduleOption = (
+    id: string,
+    markers: readonly StripMarker[]
+  ) => {
+    setDosagePattern(id);
+    setSelectedMarkers([...markers]);
   };
 
   const toggleFormMarker = (m: StripMarker) => {
@@ -119,8 +106,8 @@ export function RxMarkerAssignment({
       if (prev.includes(m)) {
         return prev.length > 1 ? prev.filter((item) => item !== m) : prev;
       }
-      return MARKER_LIST.filter((candidate) =>
-        candidate === m || prev.includes(candidate)
+      return MARKER_LIST.filter(
+        (candidate) => candidate === m || prev.includes(candidate)
       );
     });
   };
@@ -130,11 +117,6 @@ export function RxMarkerAssignment({
     const cleanDrug = drugName.trim();
     const cleanPurpose = purposeSimple.trim();
     const cleanNotes = sideEffectsSimple.trim();
-
-    if (morningDose === 0 && afternoonDose === 0 && nightDose === 0) {
-      setFormError("Select at least one non-zero dose (Morning, Afternoon, or Night).");
-      return;
-    }
 
     if (!cleanDrug || !cleanPurpose) {
       setFormError(
@@ -215,7 +197,7 @@ export function RxMarkerAssignment({
             Add Clinician-Confirmed Prescription
           </h2>
           <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            Supports all 26 M-A-N dosage combinations; tap any visual marker to override.
+            Tap a schedule to auto-match visual markers (tap any marker below to override).
           </p>
 
           <form onSubmit={handleAddPrescription} className="mt-3 space-y-3">
@@ -254,83 +236,36 @@ export function RxMarkerAssignment({
               />
             </div>
 
-            {/* 26-variant Morning-Afternoon-Night schedule builder */}
+            {/* Strict 7-combination M-A-N single-tap grid */}
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Schedule (M-A-N):{" "}
-                  <b className="text-teal-800 dark:text-teal-400">
-                    {dosagePattern}
-                  </b>
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {QUICK_SCHEDULES.map((q) => (
+              <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                Schedule (M-A-N)
+              </span>
+              <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {SCHEDULE_OPTIONS.map((opt) => {
+                  const isSelected = dosagePattern === opt.id;
+                  return (
                     <button
-                      key={q.label}
+                      key={opt.id}
                       type="button"
-                      onClick={() => updateSchedule(q.m, q.a, q.n)}
+                      aria-pressed={isSelected}
+                      onClick={() => selectScheduleOption(opt.id, opt.markers)}
                       className={cn(
-                        "rounded-lg border px-2 py-1 text-[11px] font-extrabold",
-                        dosagePattern === q.label
-                          ? "border-teal-700 bg-teal-700 text-white"
-                          : "border-slate-300 bg-white text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                        "flex min-h-[56px] flex-col items-center justify-center rounded-xl border-2 p-2 transition-all active:scale-95",
+                        isSelected
+                          ? "border-teal-700 bg-teal-50 text-teal-900 shadow-sm dark:border-teal-500 dark:bg-teal-950/60 dark:text-teal-200"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600"
                       )}
                     >
-                      {q.label}
+                      <span className="text-[15px] font-extrabold leading-tight">
+                        {opt.id}
+                      </span>
+                      <span className="mt-0.5 text-[10px] font-bold uppercase tracking-wider">
+                        {opt.label}
+                      </span>
                     </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {(
-                  [
-                    {
-                      label: "Morning",
-                      value: morningDose,
-                      onSelect: (v: DoseCount) =>
-                        updateSchedule(v, afternoonDose, nightDose),
-                    },
-                    {
-                      label: "Afternoon",
-                      value: afternoonDose,
-                      onSelect: (v: DoseCount) =>
-                        updateSchedule(morningDose, v, nightDose),
-                    },
-                    {
-                      label: "Night",
-                      value: nightDose,
-                      onSelect: (v: DoseCount) =>
-                        updateSchedule(morningDose, afternoonDose, v),
-                    },
-                  ] as const
-                ).map((slot) => (
-                  <div
-                    key={slot.label}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/70"
-                  >
-                    <span className="block text-center text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                      {slot.label}
-                    </span>
-                    <div className="mt-1 grid grid-cols-3 gap-1">
-                      {DOSE_COUNTS.map((cnt) => (
-                        <button
-                          key={cnt}
-                          type="button"
-                          onClick={() => slot.onSelect(cnt)}
-                          className={cn(
-                            "min-h-[36px] rounded-lg text-xs font-extrabold",
-                            slot.value === cnt
-                              ? "bg-slate-900 text-white dark:bg-teal-600"
-                              : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300"
-                          )}
-                        >
-                          {cnt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
