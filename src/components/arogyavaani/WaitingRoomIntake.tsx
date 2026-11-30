@@ -11,6 +11,7 @@ import {
   type IntakeSessionPayload,
   type IntakeTranscript,
 } from "@/lib/api-client";
+import { createPreferredMediaRecorder } from "@/lib/audioRecorder";
 import type { PatientSession } from "@/types/clinical";
 
 export type { IntakeTranscript };
@@ -139,12 +140,7 @@ export function WaitingRoomIntake({
       streamRef.current = stream;
       chunksRef.current = [];
 
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm")
-        ? "audio/webm"
-        : "";
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+      const recorder = createPreferredMediaRecorder(stream);
 
       mediaRecorderRef.current = recorder;
       setSecondsLeft(MAX_RECORDING_SECONDS);

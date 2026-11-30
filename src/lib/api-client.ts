@@ -237,9 +237,28 @@ async function uploadAudioForStt(
   languageCode: SupportedLang;
   source: DataSource;
 }> {
-  const wavBlob = await convertToWav(audioBlob);
+  let uploadBlob: Blob = audioBlob;
+  let uploadFilename = "recording.wav";
+  const baseType = (audioBlob.type || "").split(";")[0]?.trim() ?? "";
+
+  if (baseType === "audio/wav") {
+    uploadBlob = audioBlob;
+  } else {
+    try {
+      uploadBlob = await convertToWav(audioBlob);
+    } catch {
+      const safeType = baseType || "audio/mp4";
+      uploadBlob = new Blob([audioBlob], { type: safeType });
+      uploadFilename = safeType.includes("ogg")
+        ? "recording.ogg"
+        : safeType.includes("webm")
+          ? "recording.webm"
+          : "recording.mp4";
+    }
+  }
+
   const formData = new FormData();
-  formData.append("file", wavBlob, "recording.wav");
+  formData.append("file", uploadBlob, uploadFilename);
   formData.append("mode", mode);
 
   const sttRes = await fetch("/api/stt", { method: "POST", body: formData });

@@ -21,6 +21,7 @@ import type {
   CheckInClientResult,
   MedicineQaClientResult,
 } from "@/lib/api-client";
+import { createPreferredMediaRecorder } from "@/lib/audioRecorder";
 import {
   STRIP_MARKER_META,
   type FoodTiming,
@@ -291,12 +292,7 @@ export function HomeRecoveryCompanion({
       streamRef.current = stream;
       chunksRef.current = [];
 
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm")
-        ? "audio/webm"
-        : "";
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+      const recorder = createPreferredMediaRecorder(stream);
 
       mediaRecorderRef.current = recorder;
       setSecondsLeft(MAX_RECORDING_SECONDS);

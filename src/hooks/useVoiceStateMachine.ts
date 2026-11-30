@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SttClarificationChoice } from '@/lib/sarvam';
+import { createPreferredMediaRecorder } from '@/lib/audioRecorder';
 import type { SupportedLang, VoiceMachineState } from '@/types/clinical';
 
 const MAX_RECORDING_SECONDS = 25;
@@ -180,12 +181,7 @@ export function useVoiceStateMachine(): UseVoiceStateMachineReturn {
         streamRef.current = stream;
         chunksRef.current = [];
 
-        const mimeType = MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : '';
-        const recorder = mimeType
-          ? new MediaRecorder(stream, { mimeType })
-          : new MediaRecorder(stream);
+        const recorder = createPreferredMediaRecorder(stream);
 
         mediaRecorderRef.current = recorder;
         setSecondsRemaining(MAX_RECORDING_SECONDS);

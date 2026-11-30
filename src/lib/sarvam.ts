@@ -150,8 +150,13 @@ export async function transcribeWithSarvam(
     };
   }
 
+  const cleanMimeType = (audioBlob.type || 'audio/wav').split(';')[0]?.trim() || 'audio/wav';
+  const normalizedBlob = new Blob([await audioBlob.arrayBuffer()], {
+    type: cleanMimeType,
+  });
+
   const formData = new FormData();
-  formData.append('file', audioBlob, filename);
+  formData.append('file', normalizedBlob, filename);
   formData.append('model', 'saaras:v4');
   formData.append('mode', mode);
   formData.append('keyterms', JSON.stringify(CLINICAL_STT_KEYTERMS));

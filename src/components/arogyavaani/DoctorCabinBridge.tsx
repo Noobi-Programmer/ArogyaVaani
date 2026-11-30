@@ -19,12 +19,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type {
-  BridgeBrief,
-  BridgeQuestion,
-  DoctorTranslationResult,
-  PatientReplyResult,
+import {
+  type BridgeBrief,
+  type BridgeQuestion,
+  type DoctorTranslationResult,
+  type PatientReplyResult,
 } from "@/lib/api-client";
+import { createPreferredMediaRecorder } from "@/lib/audioRecorder";
 import type { DataSource, SupportedLang } from "@/types/clinical";
 
 export type { BridgeBrief, BridgeQuestion };
@@ -256,12 +257,7 @@ export function DoctorCabinBridge({
       streamRef.current = stream;
       chunksRef.current = [];
 
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm")
-        ? "audio/webm"
-        : "";
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+      const recorder = createPreferredMediaRecorder(stream);
 
       mediaRecorderRef.current = recorder;
       setReplySeconds(MAX_REPLY_SECONDS);

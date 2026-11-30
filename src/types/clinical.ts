@@ -155,10 +155,18 @@ export const CheckInTriageSchema = z.object({
 export type CheckInTriageResponse = z.infer<typeof CheckInTriageSchema>;
 
 export const SttResponseSchema = z.object({
-  request_id: z.string(),
-  transcript: z.string(),
-  language_code: z.string().nullable(),
-  language_probability: z.number().min(0).max(1).nullable(),
+  request_id: z.string().default(''),
+  transcript: z.string().default(''),
+  language_code: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  language_probability: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullish()
+    .transform((v) => v ?? null),
 });
 export type SttResponse = z.infer<typeof SttResponseSchema>;
 
