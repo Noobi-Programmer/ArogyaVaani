@@ -100,7 +100,7 @@ export default function App() {
 
   return (
     <>
-      <div className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+      <div className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-4 py-2">
           <div className="flex items-center gap-2">
             <Badge
@@ -147,7 +147,7 @@ export default function App() {
         </div>
       </div>
 
-      <div className={active === "s1" ? "block" : "hidden"}>
+      <div className={active === "s1" ? "block print:hidden" : "hidden"}>
         <WaitingRoomIntake
           session={session}
           onLanguageChange={(nextLang) =>
@@ -157,7 +157,7 @@ export default function App() {
           onConfirm={handleConfirmIntake}
         />
       </div>
-      <div className={active === "s2" ? "block" : "hidden"}>
+      <div className={active === "s2" ? "block print:hidden" : "hidden"}>
         <DoctorCabinBridge
           key={session.id}
           brief={sessionBrief}
@@ -172,12 +172,13 @@ export default function App() {
         <RxMarkerAssignment
           patientName={session.name}
           patientAge={session.age}
+          languageCode={session.languageCode}
           prescriptions={session.activePrescriptions}
           onChange={handlePrescriptionsChange}
           onConfirmPreview={() => setActive("s4")}
         />
       </div>
-      <div className={active === "s4" ? "block" : "hidden"}>
+      <div className={active === "s4" ? "block print:hidden" : "hidden"}>
         <HomeRecoveryCompanion
           key={session.id}
           session={session}
@@ -188,7 +189,7 @@ export default function App() {
 
       <nav
         aria-label="Screen navigation"
-        className="fixed bottom-4 left-1/2 z-[100] flex -translate-x-1/2 gap-1 rounded-full border-2 border-slate-700 bg-slate-900 p-1.5 shadow-2xl"
+        className="fixed bottom-4 left-1/2 z-[100] flex -translate-x-1/2 gap-1 rounded-full border-2 border-slate-700 bg-slate-900 p-1.5 shadow-2xl print:hidden"
       >
         {SCREENS.map((s) => (
           <button

@@ -64,6 +64,18 @@ import { chromium } from "playwright";
       throw new Error("Toggling Green Leaf off from 1-1-1 did not sync schedule back to 1-0-1!");
     }
 
+    // Verify Printable Sticker Sheet Preview (A4 & 58mm Thermal) + Download export
+    await page.getByRole("button", { name: /58mm Thermal Roll/i }).click();
+    await page.getByRole("button", { name: /Preview Sticker Sheet/i }).click();
+    await page.waitForSelector("text=1-0-0 · உணவுக்குப் பின்");
+    await page.getByRole("button", { name: /A4 Sticker Sheet/i }).click();
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Download Sheet/i }).click();
+    const download = await downloadPromise;
+    if (!download.suggestedFilename().endsWith("-a4.html")) {
+      throw new Error(`Unexpected sticker download filename: ${download.suggestedFilename()}`);
+    }
+
     // Verify strict session & prescription reset when loading a second patient on Intake
     await page.getByRole("button", { name: "1. Intake" }).click();
     await page.getByRole("button", { name: /Demo: Hinglish/i }).click();

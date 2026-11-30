@@ -1,16 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Eye, Leaf, Moon, Pill, Plus, Sun, Trash2 } from "lucide-react";
+import {
+  Check,
+  Download,
+  Eye,
+  Leaf,
+  Moon,
+  Pill,
+  Plus,
+  Printer,
+  Sun,
+  Trash2,
+} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
+  downloadPrintableStickerHtml,
+  flattenPrescriptionsToStickers,
+  openPrintableStickerWindow,
+  STICKER_LOCALE_LABELS,
+  type StickerPrintFormat,
+} from "@/lib/stickerSheetPrint";
+import {
   STRIP_MARKER_META,
   type FoodTiming,
   type PrescriptionItem,
   type StripMarker,
+  type SupportedLang,
 } from "@/types/clinical";
 
 /**
@@ -77,6 +96,7 @@ function MarkerIcon({
 export interface RxMarkerAssignmentProps {
   patientName: string;
   patientAge?: number;
+  languageCode?: SupportedLang;
   prescriptions: readonly PrescriptionItem[];
   onChange: (next: PrescriptionItem[]) => void;
   onConfirmPreview?: () => void;
@@ -85,6 +105,7 @@ export interface RxMarkerAssignmentProps {
 export function RxMarkerAssignment({
   patientName,
   patientAge,
+  languageCode = "ta-IN",
   prescriptions,
   onChange,
   onConfirmPreview,
@@ -98,6 +119,7 @@ export function RxMarkerAssignment({
   const [purposeSimple, setPurposeSimple] = useState("");
   const [sideEffectsSimple, setSideEffectsSimple] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [printFormat, setPrintFormat] = useState<StickerPrintFormat>("a4");
   const [formError, setFormError] = useState<string | null>(null);
 
   const selectScheduleOption = (
@@ -190,8 +212,35 @@ export function RxMarkerAssignment({
   const countMarkerStickers = (target: StripMarker) =>
     prescriptions.filter((p) => getRxMarkers(p).includes(target)).length;
 
+  const flattenedStickers = flattenPrescriptionsToStickers(prescriptions);
+  const stickerLocale = STICKER_LOCALE_LABELS[languageCode];
+
+  const handlePrintSheet = () => {
+    const opened = openPrintableStickerWindow({
+      patientName,
+      patientAge,
+      languageCode,
+      prescriptions,
+      format: printFormat,
+    });
+    if (!opened && typeof window !== "undefined") {
+      window.print();
+    }
+  };
+
+  const handleDownloadSheet = () => {
+    downloadPrintableStickerHtml({
+      patientName,
+      patientAge,
+      languageCode,
+      prescriptions,
+      format: printFormat,
+    });
+  };
+
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-28">
+    <div className="mx-auto w-full max-w-md px-4 pb-28 print:max-w-none print:px-0 print:pb-0">
+      <div className="print:hidden">
       <header className="pt-4">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
           Rx Visual Markers
@@ -497,6 +546,44 @@ export function RxMarkerAssignment({
             <p className="text-[12px] font-medium leading-tight text-slate-600 dark:text-slate-300">
               Physical sticker count ready for thermal printing and blister-pack attachment (local preview — no external pharmacy API).
             </p>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  {
+                    id: "a4",
+                    title: "A4 Sticker Sheet",
+                    sub: "3-column label grid",
+                  },
+                  {
+                    id: "thermal",
+                    title: "58mm Thermal Roll",
+                    sub: "Pharmacy strip cut-outs",
+                  },
+                ] as const
+              ).map((fmt) => {
+                const active = printFormat === fmt.id;
+                return (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setPrintFormat(fmt.id)}
+                    className={cn(
+                      "flex min-h-[52px] flex-col items-center justify-center rounded-xl border-2 px-2 py-1.5 text-center transition-colors",
+                      active
+                        ? "border-teal-700 bg-teal-50 text-teal-900 dark:border-teal-500 dark:bg-teal-950/60 dark:text-teal-200"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    )}
+                  >
+                    <span className="text-xs font-extrabold">{fmt.title}</span>
+                    <span className="text-[10px] font-semibold opacity-80">
+                      {fmt.sub}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
             {previewOpen && (
               <div className="space-y-3">
                 <div className="flex items-center justify-around rounded-xl border border-teal-100 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/50">
@@ -536,16 +623,49 @@ export function RxMarkerAssignment({
                     </span>
                   </div>
                 </div>
-                <ul className="list-disc space-y-1 pl-5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  {prescriptions.map((p) => (
-                    <li key={p.id}>
-                      {getRxMarkers(p)
-                        .map((m) => STRIP_MARKER_META[m].label)
-                        .join(" + ")}
-                      : {p.drugName} ({p.dosagePattern})
-                    </li>
-                  ))}
-                </ul>
+
+                <div
+                  className={cn(
+                    "grid gap-2",
+                    printFormat === "thermal"
+                      ? "mx-auto max-w-[230px] grid-cols-1"
+                      : "grid-cols-2"
+                  )}
+                >
+                  {flattenedStickers.map(({ key, rx, marker }) => {
+                    const mMeta = STRIP_MARKER_META[marker];
+                    const foodText =
+                      rx.foodTiming === "after_food"
+                        ? stickerLocale.afterFood
+                        : stickerLocale.beforeFood;
+                    return (
+                      <div
+                        key={key}
+                        className="overflow-hidden rounded-xl border-2 border-dashed border-slate-500 bg-white dark:border-slate-400 dark:bg-slate-900"
+                      >
+                        <div
+                          className={cn(
+                            "flex items-center gap-1.5 border-b border-slate-800 px-2.5 py-1.5",
+                            mMeta.badgeClasses
+                          )}
+                        >
+                          <MarkerIcon marker={marker} className="h-4 w-4 shrink-0" />
+                          <span className="ta truncate text-[11px] font-extrabold">
+                            {stickerLocale.markers[marker]}
+                          </span>
+                        </div>
+                        <div className="space-y-0.5 px-2.5 py-2 text-left">
+                          <div className="truncate text-xs font-extrabold text-slate-900 dark:text-slate-50">
+                            {rx.drugName}
+                          </div>
+                          <div className="ta text-[11px] font-bold text-teal-800 dark:text-teal-300">
+                            {rx.dosagePattern} · {foodText}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
             <div className="grid grid-cols-1 gap-2">
@@ -558,6 +678,25 @@ export function RxMarkerAssignment({
                 <Eye className="h-5 w-5 text-teal-700 dark:text-teal-400" />
                 {previewOpen ? "Hide Sticker Preview" : "Preview Sticker Sheet"}
               </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  onClick={handlePrintSheet}
+                  className="min-h-[52px] justify-center gap-1.5 rounded-xl text-xs font-extrabold"
+                >
+                  <Printer className="h-4 w-4 shrink-0" />
+                  Print / Save PDF
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDownloadSheet}
+                  className="min-h-[52px] justify-center gap-1.5 rounded-xl text-xs font-extrabold"
+                >
+                  <Download className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-400" />
+                  Download Sheet
+                </Button>
+              </div>
               {onConfirmPreview && (
                 <Button
                   type="button"
@@ -570,6 +709,70 @@ export function RxMarkerAssignment({
             </div>
           </CardContent>
         </Card>
+      )}
+      </div>
+
+      {prescriptions.length > 0 && (
+        <section
+          aria-label="Printable Blister Sticker Sheet"
+          className="hidden print:block print:bg-white print:p-4 print:text-slate-900"
+        >
+          <header className="mb-3 border-b-2 border-slate-900 pb-2">
+            <h2 className="text-lg font-extrabold">
+              ArogyaVaani · {stickerLocale.sheetTitle}
+            </h2>
+            <p className="text-xs font-bold text-slate-700">
+              {patientName}
+              {patientAge ? `, ${patientAge}` : ""} · {languageCode} ·{" "}
+              {printFormat === "thermal" ? "58mm Thermal Roll" : "A4 Grid"} (
+              {flattenedStickers.length} labels)
+            </p>
+          </header>
+          <div
+            className={
+              printFormat === "thermal"
+                ? "mx-auto flex w-[54mm] flex-col gap-2"
+                : "grid grid-cols-3 gap-3"
+            }
+          >
+            {flattenedStickers.map(({ key, rx, marker }) => {
+              const mMeta = STRIP_MARKER_META[marker];
+              const foodText =
+                rx.foodTiming === "after_food"
+                  ? stickerLocale.afterFood
+                  : stickerLocale.beforeFood;
+              return (
+                <article
+                  key={`print-${key}`}
+                  className="break-inside-avoid overflow-hidden rounded-lg border-2 border-dashed border-slate-800 bg-white"
+                >
+                  <div
+                    className={cn(
+                      "flex items-center gap-1.5 border-b border-slate-900 px-2.5 py-1.5",
+                      mMeta.badgeClasses
+                    )}
+                  >
+                    <MarkerIcon marker={marker} className="h-4 w-4 shrink-0" />
+                    <span className="ta text-xs font-extrabold">
+                      {stickerLocale.markers[marker]}
+                    </span>
+                  </div>
+                  <div className="p-2.5">
+                    <div className="text-sm font-extrabold text-slate-950">
+                      {rx.drugName}
+                    </div>
+                    <div className="ta mt-0.5 text-xs font-bold text-teal-900">
+                      {rx.dosagePattern} · {foodText}
+                    </div>
+                    <p className="mt-1 text-[11px] font-semibold text-slate-700">
+                      {rx.purposeSimple}
+                    </p>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
     </div>
   );
