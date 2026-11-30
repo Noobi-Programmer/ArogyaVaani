@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { geminiPool } from '@/lib/geminiPool';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import {
   ClinicalBriefSchema,
   SupportedLangSchema,
@@ -13,10 +14,10 @@ import {
 export const maxDuration = 30;
 
 const IntakeSummaryRequestSchema = z.object({
-  rawTranscript: z.string().trim().min(1),
+  rawTranscript: z.string().trim().min(1).max(4000),
   languageCode: SupportedLangSchema.default('ta-IN'),
   role: UserRoleSchema.default('patient'),
-  triageGuardrail: z.string().optional(),
+  triageGuardrail: z.string().max(80).optional(),
 });
 
 const IntakeSummaryResponseSchema = ClinicalBriefSchema.extend({
@@ -34,44 +35,92 @@ const FALLBACK_CONFIRMATIONS: Record<SupportedLang, string> = {
     'Your speech has been recorded. Clinic staff and the doctor will review it.',
 };
 
-function buildFallbackFollowUps(rawTranscript: string): FollowUpQuestion[] {
+const CHEST_FOLLOWUPS: readonly {
+  readonly en: string;
+  readonly translations: Record<SupportedLang, string>;
+}[] = [
+  {
+    en: 'Does the chest discomfort spread to your arm, jaw, or back?',
+    translations: {
+      'ta-IN': 'நெஞ்சு அசௌகரியம் கை, தாடை அல்லது முதுகுக்குப் பரவுகிறதா?',
+      'hi-IN': 'क्या सीने की बेचैनी हाथ, जबड़े या पीठ तक फैल रही है?',
+      'kn-IN': 'ಎದೆಯ ಅಸೌಕರ್ಯವು ಕೈ, ದವಡೆ ಅಥವಾ ಬೆನ್ನಿಗೆ ಹರಡುತ್ತಿದೆಯೇ?',
+      'en-IN': 'Does the chest discomfort spread to your arm, jaw, or back?',
+    },
+  },
+  {
+    en: 'Do you have sweating, dizziness, or breathlessness at rest?',
+    translations: {
+      'ta-IN': 'வியர்வை, தலைச்சுற்றல் அல்லது ஓய்வில் இருக்கும்போது மூச்சுத் திணறல் உள்ளதா?',
+      'hi-IN': 'क्या पसीना आना, चक्कर या आराम करते समय सांस फूलना हो रहा है?',
+      'kn-IN': 'ಬೆವರು, ತಲೆಸುತ್ತು ಅಥವಾ ವಿಶ್ರಾಂತಿಯಲ್ಲಿ ಉಸಿರಾಟದ ತೊಂದರೆ ಇದೆಯೇ?',
+      'en-IN': 'Do you have sweating, dizziness, or breathlessness at rest?',
+    },
+  },
+  {
+    en: 'Any ankle swelling or trouble breathing while lying flat?',
+    translations: {
+      'ta-IN': 'காலில் வீக்கம் அல்லது படுக்கும்போது மூச்சு விடுவதில் சிரமம் உள்ளதா?',
+      'hi-IN': 'क्या पैरों में सूजन है या सीधे लेटने पर सांस लेने में तकलीफ होती है?',
+      'kn-IN': 'ಪಾದಗಳಲ್ಲಿ ಊತ ಅಥವಾ ಮಲಗಿದಾಗ ಉಸಿರಾಡಲು ಕಷ್ಟವಾಗುತ್ತಿದೆಯೇ?',
+      'en-IN': 'Any ankle swelling or trouble breathing while lying flat?',
+    },
+  },
+] as const;
+
+const GENERAL_FOLLOWUPS: readonly {
+  readonly en: string;
+  readonly translations: Record<SupportedLang, string>;
+}[] = [
+  {
+    en: 'Can you point to exactly where it bothers you most?',
+    translations: {
+      'ta-IN': 'சரியாக எங்கே அதிகமாக வலிக்கிறது அல்லது தொந்தரவு செய்கிறது?',
+      'hi-IN': 'क्या आप बता सकते हैं कि सबसे ज़्यादा तकलीफ़ कहाँ हो रही है?',
+      'kn-IN': 'ಸರಿಯಾಗಿ ಎಲ್ಲಿ ಹೆಚ್ಚು ನೋವು ಅಥವಾ ತೊಂದರೆ ಆಗುತ್ತಿದೆ ಎಂದು ತೋರಿಸಬಲ್ಲಿರಾ?',
+      'en-IN': 'Can you point to exactly where it bothers you most?',
+    },
+  },
+  {
+    en: 'When did this first start, and is it constant or coming in waves?',
+    translations: {
+      'ta-IN': 'இது எப்போது தொடங்கியது? தொடர்ந்து இருக்கிறதா அல்லது விட்டுவிட்டு வருகிறதா?',
+      'hi-IN': 'यह कब शुरू हुआ और क्या लगातार है या रुक-रुक कर आता है?',
+      'kn-IN': 'ಇದು ಯಾವಾಗ ಪ್ರಾರಂಭವಾಯಿತು ಮತ್ತು ನಿರಂತರವಾಗಿದೆಯೇ ಅಥವಾ ಬಂದು ಹೋಗುತ್ತದೆಯೇ?',
+      'en-IN': 'When did this first start, and is it constant or coming in waves?',
+    },
+  },
+  {
+    en: 'Have there been any recent changes to your regular medicines?',
+    translations: {
+      'ta-IN': 'சமீபத்தில் வழக்கமாகச் சாப்பிடும் மாத்திரைகளில் ஏதேனும் மாற்றம் உள்ளதா?',
+      'hi-IN': 'क्या हाल में आपकी नियमित दवाइयों में कोई बदलाव हुआ है?',
+      'kn-IN': 'ಇತ್ತೀಚೆಗೆ ನಿಮ್ಮ ನಿಯಮಿತ ಔಷಧಿಗಳಲ್ಲಿ ಏನಾದರೂ ಬದಲಾವಣೆ ಆಗಿದೆಯೇ?',
+      'en-IN': 'Have there been any recent changes to your regular medicines?',
+    },
+  },
+] as const;
+
+function buildFallbackFollowUps(
+  rawTranscript: string,
+  languageCode: SupportedLang
+): FollowUpQuestion[] {
   const lower = rawTranscript.toLowerCase();
-  if (
+  const isChestOrBreath =
     lower.includes('நெஞ்சு') ||
     lower.includes('chest') ||
     lower.includes('மூச்சு') ||
-    lower.includes('breath')
-  ) {
-    return [
-      {
-        en: 'Does the chest discomfort spread to your arm, jaw, or back?',
-        ta: 'நெஞ்சு அசௌகரியம் கை, தாடை அல்லது முதுகுக்குப் பரவுகிறதா?',
-      },
-      {
-        en: 'Do you have sweating, dizziness, or breathlessness at rest?',
-        ta: 'வியர்வை, தலைச்சுற்றல் அல்லது ஓய்வில் இருக்கும்போது மூச்சுத் திணறல் உள்ளதா?',
-      },
-      {
-        en: 'Any ankle swelling or trouble breathing while lying flat?',
-        ta: 'காலில் வீக்கம் அல்லது படுக்கும்போது மூச்சு விடுவதில் சிரமம் உள்ளதா?',
-      },
-    ];
-  }
+    lower.includes('breath') ||
+    lower.includes('सीने') ||
+    lower.includes('सांस') ||
+    lower.includes('ಎದೆ') ||
+    lower.includes('ಉಸಿರ');
 
-  return [
-    {
-      en: 'Can you point to exactly where it bothers you most?',
-      ta: 'சரியாக எங்கே அதிகமாக வலிக்கிறது அல்லது தொந்தரவு செய்கிறது?',
-    },
-    {
-      en: 'When did this first start, and is it constant or coming in waves?',
-      ta: 'இது எப்போது தொடங்கியது? தொடர்ந்து இருக்கிறதா அல்லது விட்டுவிட்டு வருகிறதா?',
-    },
-    {
-      en: 'Have there been any recent changes to your regular medicines?',
-      ta: 'சமீபத்தில் வழக்கமாகச் சாப்பிடும் மாத்திரைகளில் ஏதேனும் மாற்றம் உள்ளதா?',
-    },
-  ];
+  const source = isChestOrBreath ? CHEST_FOLLOWUPS : GENERAL_FOLLOWUPS;
+  return source.map((item) => ({
+    en: item.en,
+    ta: item.translations[languageCode],
+  }));
 }
 
 function buildFallbackIntakeSummary(
@@ -101,7 +150,7 @@ function buildFallbackIntakeSummary(
       },
     ],
     confidenceScore: isEnglish ? 0.6 : 0.4,
-    suggestedFollowUpQuestions: buildFallbackFollowUps(rawTranscript),
+    suggestedFollowUpQuestions: buildFallbackFollowUps(rawTranscript, languageCode),
   };
 
   return {
@@ -111,6 +160,9 @@ function buildFallbackIntakeSummary(
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const limited = enforceRateLimit(request, 'clinical-intake-summary', 60, 60_000);
+  if (limited) return limited;
+
   let parsedInput: z.infer<typeof IntakeSummaryRequestSchema>;
 
   try {

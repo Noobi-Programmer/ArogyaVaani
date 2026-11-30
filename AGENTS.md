@@ -18,6 +18,8 @@
 - Every interactive UI element must meet WCAG AAA/AA contrast (`>= 4.5:1`) and minimum `48x48px` touch targets on a `390x844` mobile viewport.
 
 ## 4. Harness Commands
-- Validate harness structure & frontmatter: `bun run validate` (or `node scripts/validate-harness.mjs`)
-- Run static security & type audit: `bun run audit` (or `node .agents/skills/adversarial-qa/scripts/audit-static.mjs`)
+- Typecheck & build: `bun run typecheck` and `bun run build`
+- Run hardening API & safety contract tests: `node scripts/verify-hardening.mjs`
+- Run mobile `390x844` Playwright QA suite: `node scripts/qa-mobile.mjs`
+- Run static security & type audit: `node .agents/skills/adversarial-qa/scripts/audit-static.mjs`
 - Harvest & normalize NLE assets: `python .agents/skills/media-asset-harvester/scripts/asset_harvester.py --mode <iconify|openverse|myinstants|mixkit|lottie> --query "<term>"`

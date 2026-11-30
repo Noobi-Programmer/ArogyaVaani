@@ -132,7 +132,87 @@ async function run() {
     assert.ok(bridge.json.data.laymanNativeScript.length > 0);
   }
 
-  console.log("[PASS] All 8 hardening API & safety contract tests passed.");
+  // 9. Repeated symptom mention where earlier is negated and later is positive -> EMERGENCY
+  const repeatedEmergency = await postJson("/api/clinical/recovery-checkin", {
+    patientFeedbackTranscript: "No chest pain earlier, but chest pain now.",
+    languageCode: "en-IN",
+    activePrescriptions: multiRx,
+  });
+  assert.equal(repeatedEmergency.status, 200);
+  assert.equal(repeatedEmergency.json.data.status, "emergency");
+  assert.equal(repeatedEmergency.json.data.isEmergency, true);
+  assert.equal(repeatedEmergency.json.data.shouldPauseDose, false);
+  assert.ok(repeatedEmergency.json.data.matchedRedFlags.includes("chest_pain"));
+
+  // 10. Negation scoped strictly before conjunction ("No dizziness and I have chest pain")
+  const conjunctionCheckin = await postJson("/api/clinical/recovery-checkin", {
+    patientFeedbackTranscript: "No dizziness and I have chest pain",
+    languageCode: "en-IN",
+    activePrescriptions: multiRx,
+  });
+  assert.equal(conjunctionCheckin.status, 200);
+  assert.equal(conjunctionCheckin.json.data.status, "emergency");
+  assert.equal(conjunctionCheckin.json.data.isEmergency, true);
+  assert.equal(conjunctionCheckin.json.data.shouldPauseDose, false);
+  assert.ok(conjunctionCheckin.json.data.matchedRedFlags.includes("chest_pain"));
+  assert.ok((conjunctionCheckin.json.data.negatedFlags ?? []).includes("dizziness"));
+
+  // 11. Unclassified neutral check-in must NOT claim status='improving'
+  const neutralCheckin = await postJson("/api/clinical/recovery-checkin", {
+    patientFeedbackTranscript: "I took the tablet today at 9am.",
+    languageCode: "en-IN",
+    activePrescriptions: multiRx,
+  });
+  assert.equal(neutralCheckin.status, 200);
+  assert.notEqual(neutralCheckin.json.data.status, "improving");
+  assert.equal(neutralCheckin.json.data.shouldPauseDose, false);
+
+  // 12. Non-primary multi-marker lookup in medicine-qa (1-0-1 drug with marker='yellow_sun', markers=['yellow_sun','blue_moon'])
+  const comboRx = [
+    {
+      id: "rx-combo-1",
+      drugName: "Paracetamol 650mg",
+      dosagePattern: "1-0-1",
+      foodTiming: "after_food",
+      marker: "yellow_sun",
+      markers: ["yellow_sun", "blue_moon"],
+      purposeSimple: "Fever and throat pain",
+      sideEffectsSimple: "Take after food",
+    },
+    {
+      id: "rx-single-2",
+      drugName: "Pantoprazole 40mg",
+      dosagePattern: "0-1-0",
+      foodTiming: "before_food",
+      marker: "green_leaf",
+      markers: ["green_leaf"],
+      purposeSimple: "Acidity protection",
+      sideEffectsSimple: "Take before lunch",
+    },
+  ];
+  const comboQa = await postJson("/api/clinical/medicine-qa", {
+    patientQuestionTranscript: "What is the night blue moon tablet for?",
+    languageCode: "hi-IN",
+    activePrescriptions: comboRx,
+  });
+  assert.equal(comboQa.status, 200);
+  assert.equal(comboQa.json.data.referencedMarker, "blue_moon");
+  assert.match(comboQa.json.data.answerEnglishSummary, /Paracetamol/i);
+
+  // 13. Intake-summary in Hindi returns Hindi follow-up questions (no hardcoded Tamil)
+  const hindiIntake = await postJson("/api/clinical/intake-summary", {
+    rawTranscript: "Do din se bukhar aur gale mein dard hai",
+    languageCode: "hi-IN",
+    role: "patient",
+  });
+  assert.equal(hindiIntake.status, 200);
+  const hindiFollowUps = hindiIntake.json.data.suggestedFollowUpQuestions ?? [];
+  assert.equal(hindiFollowUps.length, 3);
+  for (const q of hindiFollowUps) {
+    assert.ok(!/[\u0B80-\u0BFF]/.test(q.ta), `Expected no Tamil script in hi-IN follow-up: ${q.ta}`);
+  }
+
+  console.log("[PASS] All 13 hardening API & safety contract tests passed.");
 }
 
 run().catch((err) => {

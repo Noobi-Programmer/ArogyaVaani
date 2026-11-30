@@ -56,24 +56,37 @@ const SYMPTOM_PATTERNS: readonly SymptomPattern[] = [
 ] as const;
 
 const NEGATION_CUE_REGEX =
-  /\b(no|not|without|never|don't have|dont have|do not have|neither|nor|nahi|nahin|na|mat)\b/i;
+  /\b(no|not|without|never|don't have|dont have|do not have|neither|nor|nahi|nahin|na|mat|illai|illa)\b|இல்லை|இல்ல|ಇಲ್ಲ|नहीं|मत/i;
 
-const CLAUSE_BREAK_REGEX = /[,.;!?]|\b(?:but|however|though|except|still|yet)\b/i;
+const CLAUSE_BREAK_REGEX =
+  /[,.;!?:\n]|\b(?:and|but|however|though|except|still|yet|now|after|later|before|earlier|previously|lekin|par|magar|aanaal|aur)\b|ஆனால்|மற்றும்|लेकिन|पर|और|ಆದರೆ|ಮತ್ತು/i;
 
 const POST_NEGATION_REGEX =
   /^\s*(?:\w+\s+){0,2}?(?:nahi|nahin|illa|illai|ila|இல்லை|இல்ல|ಇಲ್ಲ|नहीं|मत|absent|none|resolved|gone)\b/i;
 
+const IMPROVEMENT_CUE_REGEX =
+  /\b(better|improving|improved|good|fine|well|recovered|reduced|comfortable|okay|ok|normal|relief|relieved|theek|behtar|achha|accha)\b|நல்லா|நல்ல|குறைஞ்சிருக்கு|குறைந்துள்ளது|பரவாஇல்ல|ಚೆನ್ನಾಗಿ|ಕಡಿಮೆ|सुधार|बेहतर|ठीक/i;
+
 function isMatchNegated(text: string, matchIndex: number, matchLength: number): boolean {
-  const before = text.slice(Math.max(0, matchIndex - 60), matchIndex);
+  const before = text.slice(Math.max(0, matchIndex - 50), matchIndex);
   const lastClauseParts = before.split(CLAUSE_BREAK_REGEX);
   const localBefore = lastClauseParts[lastClauseParts.length - 1] ?? before;
-  const after = text.slice(matchIndex + matchLength, matchIndex + matchLength + 40);
-  return NEGATION_CUE_REGEX.test(localBefore) || POST_NEGATION_REGEX.test(after);
+
+  const rawAfter = text.slice(
+    matchIndex + matchLength,
+    matchIndex + matchLength + 40
+  );
+  const localAfter = rawAfter.split(CLAUSE_BREAK_REGEX)[0] ?? rawAfter;
+
+  return (
+    NEGATION_CUE_REGEX.test(localBefore) || POST_NEGATION_REGEX.test(localAfter)
+  );
 }
 
 export interface TriageEvaluation {
   readonly isEmergency: boolean;
   readonly requiresClinicianReview: boolean;
+  readonly hasImprovementCue: boolean;
   readonly matchedEmergencyFlags: string[];
   readonly matchedReviewFlags: string[];
   readonly matchedAllFlags: string[];
@@ -89,6 +102,7 @@ export function evaluateCheckInTriage(transcript: string): TriageEvaluation {
     return {
       isEmergency: false,
       requiresClinicianReview: false,
+      hasImprovementCue: false,
       matchedEmergencyFlags: [],
       matchedReviewFlags: [],
       matchedAllFlags: [],
@@ -102,18 +116,41 @@ export function evaluateCheckInTriage(transcript: string): TriageEvaluation {
   const negatedFlags: string[] = [];
 
   for (const pattern of SYMPTOM_PATTERNS) {
-    const match = pattern.regex.exec(normalized);
-    if (!match || match.index === undefined) {
+    const flags = pattern.regex.flags.includes('g')
+      ? pattern.regex.flags
+      : `${pattern.regex.flags}g`;
+    const globalRegex = new RegExp(pattern.regex.source, flags);
+
+    let sawAnyMatch = false;
+    let sawPositiveMatch = false;
+    let sawNegatedMatch = false;
+    let match: RegExpExecArray | null;
+
+    while ((match = globalRegex.exec(normalized)) !== null) {
+      if (match[0].length === 0) {
+        globalRegex.lastIndex += 1;
+        continue;
+      }
+      sawAnyMatch = true;
+      if (isMatchNegated(normalized, match.index, match[0].length)) {
+        sawNegatedMatch = true;
+      } else {
+        sawPositiveMatch = true;
+      }
+    }
+
+    if (!sawAnyMatch) {
       continue;
     }
-    if (isMatchNegated(normalized, match.index, match[0].length)) {
+
+    if (sawPositiveMatch) {
+      if (pattern.severity === 'emergency') {
+        matchedEmergencyFlags.push(pattern.label);
+      } else {
+        matchedReviewFlags.push(pattern.label);
+      }
+    } else if (sawNegatedMatch) {
       negatedFlags.push(pattern.label);
-      continue;
-    }
-    if (pattern.severity === 'emergency') {
-      matchedEmergencyFlags.push(pattern.label);
-    } else {
-      matchedReviewFlags.push(pattern.label);
     }
   }
 
@@ -121,9 +158,27 @@ export function evaluateCheckInTriage(transcript: string): TriageEvaluation {
   const isEmergency = matchedEmergencyFlags.length > 0;
   const requiresClinicianReview = matchedAllFlags.length > 0;
 
+  let hasImprovementCue = false;
+  const impFlags = IMPROVEMENT_CUE_REGEX.flags.includes('g')
+    ? IMPROVEMENT_CUE_REGEX.flags
+    : `${IMPROVEMENT_CUE_REGEX.flags}g`;
+  const impRegex = new RegExp(IMPROVEMENT_CUE_REGEX.source, impFlags);
+  let impMatch: RegExpExecArray | null;
+  while ((impMatch = impRegex.exec(normalized)) !== null) {
+    if (impMatch[0].length === 0) {
+      impRegex.lastIndex += 1;
+      continue;
+    }
+    if (!isMatchNegated(normalized, impMatch.index, impMatch[0].length)) {
+      hasImprovementCue = true;
+      break;
+    }
+  }
+
   return {
     isEmergency,
     requiresClinicianReview,
+    hasImprovementCue,
     matchedEmergencyFlags,
     matchedReviewFlags,
     matchedAllFlags,

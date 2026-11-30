@@ -5,7 +5,7 @@
       "args": [
         "-y",
         "@modelcontextprotocol/server-filesystem",
-        "C:\Users\abini\Projects\arogyavaani"
+        "."
       ],
       "env": {}
     },
@@ -29,10 +29,10 @@
       ],
       "env": {}
     },
-    "hyperx-audit": {
+    "audit-static": {
       "command": "bun",
       "args": [
-        "C:\Users\abini\Projects\hyperxagent/.agents/skills/adversarial-qa/scripts/audit-static.mjs",
+        "./.agents/skills/adversarial-qa/scripts/audit-static.mjs",
         "--mcp"
       ],
       "env": {}

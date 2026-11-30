@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { synthesizeWithSarvam } from '@/lib/sarvam';
 import { SupportedLangSchema } from '@/types/clinical';
 
@@ -9,6 +10,9 @@ const TtsRequestSchema = z.object({
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const limited = enforceRateLimit(request, 'api-tts', 80, 60_000);
+  if (limited) return limited;
+
   try {
     const body: unknown = await request.json();
     const parsed = TtsRequestSchema.safeParse(body);
