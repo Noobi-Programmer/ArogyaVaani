@@ -10,6 +10,8 @@ import {
   type SupportedLang,
 } from '@/types/clinical';
 
+export const maxDuration = 30;
+
 const IntakeSummaryRequestSchema = z.object({
   rawTranscript: z.string().trim().min(1),
   languageCode: SupportedLangSchema.default('ta-IN'),
@@ -185,12 +187,21 @@ export async function POST(request: Request): Promise<NextResponse> {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       responseMimeType: 'application/json',
       temperature: 0.1,
+      timeoutMs: 25_000,
     });
 
-    const parsedJson: unknown = JSON.parse(aiResult.text);
+    const cleanedJson = aiResult.text
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '');
+    const parsedJson: unknown = JSON.parse(cleanedJson);
     const validated = IntakeSummaryResponseSchema.parse(parsedJson);
     return NextResponse.json({ ok: true, data: validated }, { status: 200 });
-  } catch {
+  } catch (err) {
+    console.error(
+      '[intake-summary] falling back:',
+      err instanceof Error ? err.message : String(err)
+    );
     const fallback = buildFallbackIntakeSummary(
       parsedInput.rawTranscript,
       parsedInput.languageCode

@@ -330,16 +330,24 @@ export async function processIntakeAudio(
 ): Promise<IntakeSessionPayload> {
   const stt = await uploadAudioForStt(audioBlob, "codemix");
 
-  const clinicalRes = await fetch("/api/clinical/intake-summary", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      rawTranscript: stt.transcript,
-      languageCode: stt.languageCode,
-      role: viaProxy ? "nurse_proxy" : "patient",
-      triageGuardrail: "TRAINED_MD_NO_DIAGNOSIS",
-    }),
-  });
+  const clinicalController = new AbortController();
+  const clinicalTimer = setTimeout(() => clinicalController.abort(), 28_000);
+  let clinicalRes: Response;
+  try {
+    clinicalRes = await fetch("/api/clinical/intake-summary", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rawTranscript: stt.transcript,
+        languageCode: stt.languageCode,
+        role: viaProxy ? "nurse_proxy" : "patient",
+        triageGuardrail: "TRAINED_MD_NO_DIAGNOSIS",
+      }),
+      signal: clinicalController.signal,
+    });
+  } finally {
+    clearTimeout(clinicalTimer);
+  }
 
   const clinicalData = (await clinicalRes.json()) as IntakeSummaryApiPayload;
 

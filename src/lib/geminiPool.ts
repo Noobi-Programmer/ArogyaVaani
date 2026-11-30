@@ -88,8 +88,14 @@ class GeminiKeyPool {
   ): Promise<GeminiGenerateResult> {
     const modelsToTry = options.model
       ? [options.model]
-      : ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
-    const timeoutMs = options.timeoutMs ?? 15_000;
+      : [
+          "gemini-3.5-flash-lite",
+          "gemini-3.5-flash",
+          "gemini-flash-lite-latest",
+          "gemini-3.7-flash",
+          "gemini-3.8-flash",
+        ];
+    const perAttemptTimeoutMs = Math.min(options.timeoutMs ?? 25_000, 10_000);
     const candidateIndices = this.getAvailableIndices();
     let lastError: Error | null = null;
     let attempts = 0;
@@ -123,7 +129,7 @@ class GeminiKeyPool {
         }
 
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        const timer = setTimeout(() => controller.abort(), perAttemptTimeoutMs);
 
         try {
           const res = await fetch(endpoint, {
@@ -137,6 +143,7 @@ class GeminiKeyPool {
 
           if (res.status === 429) {
             this.markRateLimited(keyIndex, res.headers.get("retry-after"));
+            console.error(`[geminiPool] HTTP 429 on ${model} key[${keyIndex}]`);
             lastError = new Error(
               `RESOURCE_EXHAUSTED (429) on GEMINI_API_KEYS[${keyIndex}]`
             );
@@ -145,6 +152,9 @@ class GeminiKeyPool {
 
           if (res.status === 503 || res.status === 404) {
             const errBody = await res.text().catch(() => "");
+            console.error(
+              `[geminiPool] HTTP ${res.status} on ${model} key[${keyIndex}]`
+            );
             lastError = new Error(
               `Gemini HTTP ${res.status} on ${model} key[${keyIndex}]: ${errBody.slice(0, 200)}`
             );
@@ -153,6 +163,9 @@ class GeminiKeyPool {
 
           if (!res.ok) {
             const errBody = await res.text().catch(() => "");
+            console.error(
+              `[geminiPool] HTTP ${res.status} on ${model} key[${keyIndex}]`
+            );
             throw new Error(
               `Gemini HTTP ${res.status} on key[${keyIndex}]: ${errBody.slice(0, 240)}`
             );
@@ -180,9 +193,13 @@ class GeminiKeyPool {
           const msg = lastError.message;
           if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
             this.markRateLimited(keyIndex, null);
+            console.error(`[geminiPool] 429 catch on ${model} key[${keyIndex}]`);
             continue;
           }
           if (lastError.name === "AbortError") {
+            console.error(
+              `[geminiPool] Timeout (${perAttemptTimeoutMs}ms) on ${model} key[${keyIndex}]`
+            );
             continue;
           }
           throw lastError;
