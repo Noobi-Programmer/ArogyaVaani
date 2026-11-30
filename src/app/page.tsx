@@ -119,16 +119,8 @@ export default function App() {
               onChange={(e) => {
                 const nextLang = e.target.value as SupportedLang;
                 setSession((prev) => ({ ...prev, languageCode: nextLang }));
-                setSessionBrief((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        patient: { ...prev.patient, languageCode: nextLang },
-                      }
-                    : prev
-                );
               }}
-              className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
               <option value="ta-IN">Tamil (ta-IN)</option>
               <option value="hi-IN">Hindi (hi-IN)</option>
@@ -140,7 +132,7 @@ export default function App() {
               onClick={() => setIsDark((prev) => !prev)}
               aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
               title={isDark ? "Light mode" : "Dark mode"}
-              className="grid min-h-[40px] min-w-[40px] place-items-center rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700"
+              className="grid min-h-[44px] min-w-[44px] place-items-center rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700"
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -151,6 +143,9 @@ export default function App() {
       <div className={active === "s1" ? "block" : "hidden"}>
         <WaitingRoomIntake
           session={session}
+          onLanguageChange={(nextLang) =>
+            setSession((prev) => ({ ...prev, languageCode: nextLang }))
+          }
           captureSpeech={processIntakeAudio}
           onConfirm={handleConfirmIntake}
         />

@@ -231,7 +231,8 @@ async function convertToWav(blob: Blob): Promise<Blob> {
 
 async function uploadAudioForStt(
   audioBlob: Blob,
-  mode: SarvamSttMode
+  mode: SarvamSttMode,
+  preferredLanguage?: SupportedLang
 ): Promise<{
   transcript: string;
   languageCode: SupportedLang;
@@ -286,7 +287,7 @@ async function uploadAudioForStt(
 
   return {
     transcript: rawTranscript,
-    languageCode: sttData.languageCode ?? "ta-IN",
+    languageCode: sttData.languageCode ?? preferredLanguage ?? "ta-IN",
     source: sttData.fallbackMode ? "fallback" : "live",
   };
 }
@@ -345,9 +346,18 @@ export function buildDemoIntakePayload(
 export async function processIntakeAudio(
   audioBlob: Blob,
   viaProxy = false,
-  patientMeta?: { id: string; name: string; age?: number }
+  patientMeta?: {
+    id: string;
+    name: string;
+    age?: number;
+    preferredLanguage?: SupportedLang;
+  }
 ): Promise<IntakeSessionPayload> {
-  const stt = await uploadAudioForStt(audioBlob, "codemix");
+  const stt = await uploadAudioForStt(
+    audioBlob,
+    "codemix",
+    patientMeta?.preferredLanguage
+  );
 
   const clinicalController = new AbortController();
   const clinicalTimer = setTimeout(() => clinicalController.abort(), 28_000);

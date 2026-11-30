@@ -12,19 +12,76 @@ import {
   type IntakeTranscript,
 } from "@/lib/api-client";
 import { createPreferredMediaRecorder } from "@/lib/audioRecorder";
-import type { PatientSession } from "@/types/clinical";
+import type { PatientSession, SupportedLang } from "@/types/clinical";
 
 export type { IntakeTranscript };
 
 type IntakeMode = "patient" | "nurse";
 type Phase = "idle" | "recording" | "transcribing" | "review" | "saved";
 
+interface IntakeLocaleStrings {
+  readonly shortLabel: string;
+  readonly patientSub: string;
+  readonly nurseSub: string;
+  readonly micIdle: string;
+  readonly micRecording: string;
+  readonly micTranscribing: string;
+}
+
+const LANGUAGE_CHOICES: readonly SupportedLang[] = [
+  "ta-IN",
+  "hi-IN",
+  "kn-IN",
+  "en-IN",
+];
+
+const INTAKE_LOCALE: Record<SupportedLang, IntakeLocaleStrings> = {
+  "ta-IN": {
+    shortLabel: "தமிழ்",
+    patientSub: "நோயாளி",
+    nurseSub: "செவிலியர்",
+    micIdle: "அழுத்தி பேசுங்கள்",
+    micRecording: "கேட்கிறேன்…",
+    micTranscribing: "பரிசீலிக்கிறேன்…",
+  },
+  "hi-IN": {
+    shortLabel: "हिन्दी",
+    patientSub: "मरीज़",
+    nurseSub: "नर्स सहायता",
+    micIdle: "दबाकर बोलें",
+    micRecording: "सुन रहा हूँ…",
+    micTranscribing: "जाँच हो रही है…",
+  },
+  "kn-IN": {
+    shortLabel: "ಕನ್ನಡ",
+    patientSub: "ರೋಗಿ",
+    nurseSub: "ನರ್ಸ್ ಸಹಾಯ",
+    micIdle: "ಒತ್ತಿ ಮಾತನಾಡಿ",
+    micRecording: "ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ…",
+    micTranscribing: "ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…",
+  },
+  "en-IN": {
+    shortLabel: "English",
+    patientSub: "Self-speak",
+    nurseSub: "Staff assist",
+    micIdle: "Tap & speak",
+    micRecording: "Listening…",
+    micTranscribing: "Processing…",
+  },
+};
+
 export interface WaitingRoomIntakeProps {
   session: PatientSession;
+  onLanguageChange?: (lang: SupportedLang) => void;
   captureSpeech?: (
     blob: Blob,
     viaProxy?: boolean,
-    patientMeta?: { id: string; name: string; age?: number }
+    patientMeta?: {
+      id: string;
+      name: string;
+      age?: number;
+      preferredLanguage?: SupportedLang;
+    }
   ) => Promise<IntakeSessionPayload>;
   onConfirm?: (payload: IntakeSessionPayload) => void;
 }
@@ -33,9 +90,11 @@ const MAX_RECORDING_SECONDS = 25;
 
 export function WaitingRoomIntake({
   session,
+  onLanguageChange,
   captureSpeech,
   onConfirm,
 }: WaitingRoomIntakeProps) {
+  const locale = INTAKE_LOCALE[session.languageCode];
   const [mode, setMode] = useState<IntakeMode>("patient");
   const [phase, setPhase] = useState<Phase>("idle");
   const [secondsLeft, setSecondsLeft] = useState<number>(MAX_RECORDING_SECONDS);
@@ -177,6 +236,7 @@ export function WaitingRoomIntake({
             id: session.id,
             name: session.name,
             age: session.age,
+            preferredLanguage: session.languageCode,
           });
           populateReview(result);
         } catch (err) {
@@ -220,6 +280,39 @@ export function WaitingRoomIntake({
         </p>
       </header>
 
+      {onLanguageChange && (
+        <div
+          role="group"
+          aria-label="Choose patient language"
+          className="mt-3 grid grid-cols-4 gap-1.5"
+        >
+          {LANGUAGE_CHOICES.map((code) => {
+            const active = session.languageCode === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onLanguageChange(code)}
+                className={cn(
+                  "flex min-h-[48px] flex-col items-center justify-center rounded-xl border-2 px-1.5 py-1.5 text-center transition-colors",
+                  active
+                    ? "border-teal-700 bg-teal-50 text-teal-900 dark:border-teal-500 dark:bg-teal-950/60 dark:text-teal-200"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                )}
+              >
+                <span className="text-xs font-extrabold leading-tight">
+                  {INTAKE_LOCALE[code].shortLabel}
+                </span>
+                <span className="mt-0.5 text-[10px] font-bold uppercase opacity-75">
+                  {code.split("-")[0]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div
         role="radiogroup"
         aria-label="Intake mode"
@@ -227,8 +320,8 @@ export function WaitingRoomIntake({
       >
         {(
           [
-            { id: "patient", label: "Patient", ta: "நோயாளி" },
-            { id: "nurse", label: "Nurse Proxy", ta: "செவிலியர்" },
+            { id: "patient", label: "Patient", sub: locale.patientSub },
+            { id: "nurse", label: "Nurse Proxy", sub: locale.nurseSub },
           ] as const
         ).map((option) => (
           <button
@@ -252,7 +345,7 @@ export function WaitingRoomIntake({
                 mode === option.id ? "text-teal-100" : "text-slate-600 dark:text-slate-400"
               )}
             >
-              {option.ta}
+              {option.sub}
             </span>
           </button>
         ))}
@@ -281,12 +374,12 @@ export function WaitingRoomIntake({
                 ? `Tap to stop (${secondsLeft}s)`
                 : "Press & speak"}
           </span>
-          <span className="ta text-base font-bold" lang="ta">
+          <span className="ta text-base font-bold" lang={session.languageCode.split("-")[0]}>
             {phase === "transcribing"
-              ? "பரிசீலிக்கிறேன்…"
+              ? locale.micTranscribing
               : isRecording
-                ? "கேட்கிறேன்…"
-                : "அழுத்தி பேசுங்கள்"}
+                ? locale.micRecording
+                : locale.micIdle}
           </span>
         </button>
 

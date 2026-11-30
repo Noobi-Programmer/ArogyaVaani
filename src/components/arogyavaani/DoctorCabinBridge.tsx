@@ -53,6 +53,13 @@ export interface DoctorCabinBridgeProps {
 
 const MAX_REPLY_SECONDS = 25;
 
+const LANG_LABEL_MAP: Record<SupportedLang, string> = {
+  "ta-IN": "Tamil",
+  "hi-IN": "Hindi",
+  "kn-IN": "Kannada",
+  "en-IN": "English",
+};
+
 export function DoctorCabinBridge({
   brief,
   presetQuestions,
@@ -81,7 +88,7 @@ export function DoctorCabinBridge({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const activeLang: SupportedLang = brief?.patient.languageCode ?? languageCode;
+  const activeLang: SupportedLang = languageCode;
 
   const cleanupReplyMedia = useCallback(() => {
     if (timerRef.current !== null) {
@@ -367,7 +374,7 @@ export function DoctorCabinBridge({
         <p className="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
           {brief.patient.name}
           {brief.patient.age ? `, ${brief.patient.age}` : ""} ·{" "}
-          {brief.patient.languageLabel} ({activeLang})
+          {LANG_LABEL_MAP[activeLang]} ({activeLang})
           {brief.patient.viaProxy ? " · Nurse Proxy" : ""}
         </p>
       </header>
