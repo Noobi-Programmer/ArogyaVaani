@@ -43,6 +43,7 @@ interface HomeLocaleCopy {
   readonly checkinSub: string;
   readonly beforeFood: string;
   readonly afterFood: string;
+  readonly safetyScopeNote: string;
   readonly markers: Record<StripMarker, string>;
 }
 
@@ -59,6 +60,8 @@ const HOME_COPY: Record<SupportedLang, HomeLocaleCopy> = {
     checkinSub: "தட்டிப் பேசுங்கள் — இன்று எப்படி உணர்கிறீர்கள்?",
     beforeFood: "உணவுக்கு முன்",
     afterFood: "உணவுக்குப் பின்",
+    safetyScopeNote:
+      "பாதுகாப்பு வரம்பு: நெஞ்சு வலி, மூச்சுத்திணறல், மயக்கம், முகம்/தொண்டை வீக்கம் போன்ற முக்கிய அறிகுறிகள் தானியங்கியாக சரிபார்க்கப்படும். பிற தீவிர அவசர நிலைகளில் உடனே 112 அழைக்கவும்.",
     markers: {
       yellow_sun: "மஞ்சள் சூரியன் (காலை)",
       green_leaf: "பச்சை இலை (மதியம்)",
@@ -77,6 +80,8 @@ const HOME_COPY: Record<SupportedLang, HomeLocaleCopy> = {
     checkinSub: "दबाकर बोलें — आज आप कैसा महसूस कर रहे हैं?",
     beforeFood: "खाने से पहले",
     afterFood: "खाने के बाद",
+    safetyScopeNote:
+      "सुरक्षा दायरा: स्वचालित जांच सीने में दर्द, सांस लेने में गंभीर तकलीफ, बेहोशी व चेहरे/गले की सूजन देखती है। किसी भी गंभीर आपात स्थिति में तुरंत 112 पर कॉल करें।",
     markers: {
       yellow_sun: "पीला सूरज (सुबह)",
       green_leaf: "हरा पत्ता (दोपहर)",
@@ -95,6 +100,8 @@ const HOME_COPY: Record<SupportedLang, HomeLocaleCopy> = {
     checkinSub: "ಒತ್ತಿ ಮಾತನಾಡಿ — ಇಂದು ನಿಮಗೆ ಹೇಗನಿಸುತ್ತಿದೆ?",
     beforeFood: "ಊಟಕ್ಕೆ ಮೊದಲು",
     afterFood: "ಊಟದ ನಂತರ",
+    safetyScopeNote:
+      "ಸುರಕ್ಷತಾ ವ್ಯಾಪ್ತಿ: ಎದೆ ನೋವು, ಉಸಿರಾಟದ ತೊಂದರೆ, ಮೂರ್ಛೆ, ಮುಖ/ಗಂಟಲು ಊತದಂತಹ ಲಕ್ಷಣಗಳನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ. ಯಾವುದೇ ಗಂಭೀರ ತುರ್ತು ಪರಿಸ್ಥಿತಿಯಲ್ಲಿ ತಕ್ಷಣ 112 ಕರೆ ಮಾಡಿ.",
     markers: {
       yellow_sun: "ಹಳದಿ ಸೂರ್ಯ (ಬೆಳಿಗ್ಗೆ)",
       green_leaf: "ಹಸಿರು ಎಲೆ (ಮಧ್ಯಾಹ್ನ)",
@@ -113,6 +120,8 @@ const HOME_COPY: Record<SupportedLang, HomeLocaleCopy> = {
     checkinSub: "Tap & Speak how you feel today",
     beforeFood: "Before Food",
     afterFood: "After Food",
+    safetyScopeNote:
+      "Safety Scope: Automated screening checks specific red flags (chest pain, severe breathlessness, fainting, face/throat swelling). For any severe unlisted emergency, call 112 or visit the nearest hospital immediately.",
     markers: {
       yellow_sun: "Yellow Sun (Morning)",
       green_leaf: "Green Leaf (Afternoon)",
@@ -602,8 +611,8 @@ export function HomeRecoveryCompanion({
           </span>
         </Button>
 
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold leading-snug text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
-          Safety Scope: Automated screening checks specific red flags (chest pain, severe breathlessness, fainting, face/throat swelling). For any severe or sudden unlisted emergency, call 112 or go to the nearest hospital immediately.
+        <p className="ta rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold leading-snug text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
+          {copy.safetyScopeNote}
         </p>
       </div>
 

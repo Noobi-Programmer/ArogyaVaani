@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SttClarificationChoice } from '@/lib/sarvam';
+import { convertToWav } from '@/lib/api-client';
 import { createPreferredMediaRecorder } from '@/lib/audioRecorder';
 import type { SupportedLang, VoiceMachineState } from '@/types/clinical';
 
@@ -208,8 +209,26 @@ export function useVoiceStateMachine(): UseVoiceStateMachineReturn {
 
           setState('transcribing');
           try {
+            let uploadBlob: Blob = audioBlob;
+            let uploadName = 'patient-voice.wav';
+            const baseType = (audioBlob.type || '').split(';')[0]?.trim() ?? '';
+            if (baseType !== 'audio/wav') {
+              try {
+                uploadBlob = await convertToWav(audioBlob);
+              } catch {
+                uploadBlob = new Blob([audioBlob], {
+                  type: baseType || 'audio/mp4',
+                });
+                uploadName = baseType.includes('ogg')
+                  ? 'patient-voice.ogg'
+                  : baseType.includes('webm')
+                    ? 'patient-voice.webm'
+                    : 'patient-voice.mp4';
+              }
+            }
+
             const formData = new FormData();
-            formData.append('file', audioBlob, 'patient-voice.webm');
+            formData.append('file', uploadBlob, uploadName);
 
             const response = await fetch('/api/stt', {
               method: 'POST',

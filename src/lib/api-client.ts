@@ -156,17 +156,40 @@ function getAudioContextConstructor(): AudioContextConstructor {
 
 /**
  * Transcodes browser MediaRecorder audio (audio/webm;codecs=opus or audio/mp4)
- * into uncompressed 16-bit PCM WAV required by Sarvam STT REST endpoint.
+ * into uncompressed 16 kHz mono 16-bit PCM WAV required by Sarvam STT REST endpoint
+ * (keeps 25s recordings ~800 KB, safely under serverless payload caps).
  */
-async function convertToWav(blob: Blob): Promise<Blob> {
+export async function convertToWav(blob: Blob): Promise<Blob> {
   const AudioCtx = getAudioContextConstructor();
   const audioContext = new AudioCtx();
 
   try {
     const arrayBuffer = await blob.arrayBuffer();
-    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+    const decoded = await audioContext.decodeAudioData(arrayBuffer);
 
-    const numChannels = audioBuffer.numberOfChannels;
+    let audioBuffer = decoded;
+    const targetSampleRate = 16_000;
+    if (
+      typeof OfflineAudioContext !== "undefined" &&
+      (decoded.sampleRate !== targetSampleRate || decoded.numberOfChannels > 1)
+    ) {
+      try {
+        const targetLength = Math.max(
+          1,
+          Math.ceil(decoded.duration * targetSampleRate)
+        );
+        const offline = new OfflineAudioContext(1, targetLength, targetSampleRate);
+        const source = offline.createBufferSource();
+        source.buffer = decoded;
+        source.connect(offline.destination);
+        source.start(0);
+        audioBuffer = await offline.startRendering();
+      } catch {
+        audioBuffer = decoded;
+      }
+    }
+
+    const numChannels = 1;
     const frameCount = audioBuffer.length;
     const bytesPerSample = 2;
     const dataLength = frameCount * numChannels * bytesPerSample;
@@ -205,22 +228,23 @@ async function convertToWav(blob: Blob): Promise<Blob> {
     writeUint32(dataLength);
 
     const channels: Float32Array[] = [];
-    for (let ch = 0; ch < numChannels; ch++) {
+    for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
       channels.push(audioBuffer.getChannelData(ch));
     }
 
     for (let offset = 0; offset < frameCount; offset++) {
-      for (let ch = 0; ch < numChannels; ch++) {
-        const channelData = channels[ch];
-        const rawSample = channelData?.[offset] ?? 0;
-        const clamped = Math.max(-1, Math.min(1, rawSample));
-        const int16 =
-          clamped < 0
-            ? Math.round(clamped * 32768)
-            : Math.round(clamped * 32767);
-        view.setInt16(pos, int16, true);
-        pos += 2;
+      let sum = 0;
+      for (let ch = 0; ch < channels.length; ch++) {
+        sum += channels[ch]?.[offset] ?? 0;
       }
+      const rawSample = channels.length > 0 ? sum / channels.length : 0;
+      const clamped = Math.max(-1, Math.min(1, rawSample));
+      const int16 =
+        clamped < 0
+          ? Math.round(clamped * 32768)
+          : Math.round(clamped * 32767);
+      view.setInt16(pos, int16, true);
+      pos += 2;
     }
 
     return new Blob([buffer], { type: "audio/wav" });
@@ -475,7 +499,7 @@ export async function askMedicineQuestion(
   languageCode: SupportedLang,
   activePrescriptions: readonly PrescriptionItem[]
 ): Promise<MedicineQaClientResult> {
-  const stt = await uploadAudioForStt(audioBlob, "translate");
+  const stt = await uploadAudioForStt(audioBlob, "translate", languageCode);
 
   const res = await fetch("/api/clinical/medicine-qa", {
     method: "POST",
@@ -506,7 +530,7 @@ export async function submitRecoveryCheckin(
   languageCode: SupportedLang,
   activePrescriptions: readonly PrescriptionItem[]
 ): Promise<CheckInClientResult> {
-  const stt = await uploadAudioForStt(audioBlob, "translate");
+  const stt = await uploadAudioForStt(audioBlob, "translate", languageCode);
 
   const res = await fetch("/api/clinical/recovery-checkin", {
     method: "POST",

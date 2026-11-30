@@ -26,6 +26,7 @@ interface IntakeLocaleStrings {
   readonly micIdle: string;
   readonly micRecording: string;
   readonly micTranscribing: string;
+  readonly confirmSub: string;
 }
 
 const LANGUAGE_CHOICES: readonly SupportedLang[] = [
@@ -43,6 +44,7 @@ const INTAKE_LOCALE: Record<SupportedLang, IntakeLocaleStrings> = {
     micIdle: "அழுத்தி பேசுங்கள்",
     micRecording: "கேட்கிறேன்…",
     micTranscribing: "பரிசீலிக்கிறேன்…",
+    confirmSub: "உறுதிப்படுத்து",
   },
   "hi-IN": {
     shortLabel: "हिन्दी",
@@ -51,6 +53,7 @@ const INTAKE_LOCALE: Record<SupportedLang, IntakeLocaleStrings> = {
     micIdle: "दबाकर बोलें",
     micRecording: "सुन रहा हूँ…",
     micTranscribing: "जाँच हो रही है…",
+    confirmSub: "पुष्टि करें और आगे बढ़ें",
   },
   "kn-IN": {
     shortLabel: "ಕನ್ನಡ",
@@ -59,6 +62,7 @@ const INTAKE_LOCALE: Record<SupportedLang, IntakeLocaleStrings> = {
     micIdle: "ಒತ್ತಿ ಮಾತನಾಡಿ",
     micRecording: "ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ…",
     micTranscribing: "ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…",
+    confirmSub: "ಖಚಿತಪಡಿಸಿ",
   },
   "en-IN": {
     shortLabel: "English",
@@ -67,6 +71,7 @@ const INTAKE_LOCALE: Record<SupportedLang, IntakeLocaleStrings> = {
     micIdle: "Tap & speak",
     micRecording: "Listening…",
     micTranscribing: "Processing…",
+    confirmSub: "Proceed to Doctor Bridge",
   },
 };
 
@@ -393,7 +398,9 @@ export function WaitingRoomIntake({
               variant="outline"
               onClick={() => {
                 setErrorMsg(null);
-                populateReview(buildDemoIntakePayload(0, mode === "nurse"));
+                const demo = buildDemoIntakePayload(0, mode === "nurse");
+                onLanguageChange?.(demo.languageCode);
+                populateReview(demo);
               }}
               className="min-h-[48px] gap-1.5 rounded-xl px-3 text-xs font-bold"
             >
@@ -405,7 +412,9 @@ export function WaitingRoomIntake({
               variant="outline"
               onClick={() => {
                 setErrorMsg(null);
-                populateReview(buildDemoIntakePayload(1, mode === "nurse"));
+                const demo = buildDemoIntakePayload(1, mode === "nurse");
+                onLanguageChange?.(demo.languageCode);
+                populateReview(demo);
               }}
               className="min-h-[48px] gap-1.5 rounded-xl px-3 text-xs font-bold"
             >
@@ -501,8 +510,8 @@ export function WaitingRoomIntake({
               <Check className="h-7 w-7" />
               <span className="flex flex-col items-start leading-tight">
                 <b>Confirm &amp; Open Doctor Bridge</b>
-                <small className="ta text-teal-100" lang="ta">
-                  உறுதிப்படுத்து
+                <small className="ta text-teal-100" lang={session.languageCode.split("-")[0]}>
+                  {locale.confirmSub}
                 </small>
               </span>
             </Button>

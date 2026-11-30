@@ -201,9 +201,15 @@ export function inferSuspectedMarkerFromTranscript(
     lower.includes('raat') ||
     lower.includes('raathri') ||
     lower.includes('rathri') ||
+    lower.includes('neela') ||
+    lower.includes('neeli') ||
+    lower.includes('chand') ||
     lower.includes('ராத்திரி') ||
     lower.includes('ರಾತ್ರಿ') ||
-    lower.includes('नीली')
+    lower.includes('नीली') ||
+    lower.includes('नीला') ||
+    lower.includes('चाँद') ||
+    lower.includes('चांद')
   ) {
     return 'blue_moon';
   }
@@ -212,8 +218,14 @@ export function inferSuspectedMarkerFromTranscript(
     lower.includes('afternoon') ||
     lower.includes('lunch') ||
     lower.includes('dopahar') ||
+    lower.includes('hara') ||
+    lower.includes('hari') ||
+    lower.includes('patta') ||
     lower.includes('மதியம்') ||
-    lower.includes('ಮಧ್ಯಾಹ್ನ')
+    lower.includes('ಮಧ್ಯಾಹ್ನ') ||
+    lower.includes('हरा') ||
+    lower.includes('हरी') ||
+    lower.includes('पत्ता')
   ) {
     return 'green_leaf';
   }
@@ -222,8 +234,14 @@ export function inferSuspectedMarkerFromTranscript(
     lower.includes('morning') ||
     lower.includes('breakfast') ||
     lower.includes('subah') ||
+    lower.includes('peela') ||
+    lower.includes('peeli') ||
+    lower.includes('suraj') ||
     lower.includes('காலை') ||
-    lower.includes('ಬೆಳಿಗ್ಗೆ')
+    lower.includes('ಬೆಳಿಗ್ಗೆ') ||
+    lower.includes('पीला') ||
+    lower.includes('पीली') ||
+    lower.includes('सूरज')
   ) {
     return 'yellow_sun';
   }

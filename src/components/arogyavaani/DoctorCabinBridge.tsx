@@ -60,6 +60,13 @@ const LANG_LABEL_MAP: Record<SupportedLang, string> = {
   "en-IN": "English",
 };
 
+const REPLY_LISTENING_LABEL: Record<SupportedLang, string> = {
+  "ta-IN": "கேட்கிறேன்… நிறுத்த அழுத்தவும்",
+  "hi-IN": "सुन रहा हूँ… रोकने के लिए दबाएं",
+  "kn-IN": "ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ… ನಿಲ್ಲಿಸಲು ಒತ್ತಿ",
+  "en-IN": "Listening… tap to stop",
+};
+
 export function DoctorCabinBridge({
   brief,
   presetQuestions,
@@ -600,9 +607,9 @@ export function DoctorCabinBridge({
                       ? `Stop & Translate Reply (${replySeconds}s)`
                       : "Record Patient Reply"}
                 </b>
-                <small className="ta text-xs opacity-90">
+                <small className="ta text-xs opacity-90" lang={activeLang.split("-")[0]}>
                   {replyState === "recording"
-                    ? "கேட்கிறேன்… நிறுத்த அழுத்தவும்"
+                    ? REPLY_LISTENING_LABEL[activeLang]
                     : "Patient speaks in native language → English log"}
                 </small>
               </span>
