@@ -238,16 +238,25 @@ export function RxMarkerAssignment({
                     <button
                       key={m}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => setMarker(m)}
                       className={cn(
-                        "flex min-h-[68px] flex-col items-center justify-center gap-1 rounded-xl border-2 px-2 py-2 text-xs font-extrabold",
+                        "relative flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl border-2 px-2 py-2 text-xs font-extrabold transition-all duration-200",
                         selected
-                          ? meta.badgeClasses
-                          : "border-slate-300 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                          ? cn(
+                              meta.badgeClasses,
+                              "scale-100 border-[3px] opacity-100 shadow-sm grayscale-0"
+                            )
+                          : "scale-95 border-slate-200 bg-slate-50 text-slate-400 opacity-60 grayscale hover:bg-slate-100 hover:grayscale-0 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-500 dark:hover:bg-slate-800"
                       )}
                     >
-                      <MarkerIcon marker={m} className="h-5 w-5" />
+                      <MarkerIcon marker={m} className="h-6 w-6" />
                       <span>{meta.label}</span>
+                      {selected && (
+                        <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full border-2 border-white bg-slate-900 shadow-sm">
+                          <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -363,19 +372,23 @@ export function RxMarkerAssignment({
                         <button
                           key={m}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => handleMarkerSwitch(rx.id, m)}
                           className={cn(
-                            "relative flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl border-2 px-1.5 py-2 text-xs font-extrabold",
+                            "relative flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1.5 py-2 text-xs font-extrabold transition-all duration-200",
                             selected
-                              ? itemMeta.badgeClasses
-                              : "border-slate-300 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                              ? cn(
+                                  itemMeta.badgeClasses,
+                                  "scale-100 border-[3px] opacity-100 shadow-sm grayscale-0"
+                                )
+                              : "scale-95 border-slate-200 bg-slate-50 text-slate-400 opacity-60 grayscale hover:bg-slate-100 hover:grayscale-0 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-500 dark:hover:bg-slate-800"
                           )}
                         >
-                          <MarkerIcon marker={m} className="h-5 w-5" />
+                          <MarkerIcon marker={m} className="h-6 w-6" />
                           <span>{itemMeta.label}</span>
                           {selected && (
-                            <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full border-2 border-white bg-slate-900">
-                              <Check className="h-3.5 w-3.5 text-white" />
+                            <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full border-2 border-white bg-slate-900 shadow-sm">
+                              <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />
                             </span>
                           )}
                         </button>
@@ -395,16 +408,53 @@ export function RxMarkerAssignment({
 
       {prescriptions.length > 0 && (
         <Card className="mt-4 border-2 border-slate-300 shadow-none dark:border-slate-700">
-          <CardContent className="space-y-3 p-4">
+          <CardContent className="space-y-3 p-[18px]">
             <h2 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-teal-700 dark:text-teal-400">
-              <Pill className="h-5 w-5" /> Local Sticker Sheet Preview
+              <Pill className="h-5 w-5" /> Sticker Sheet Preview
             </h2>
+            <p className="text-[12px] font-medium leading-tight text-slate-600 dark:text-slate-300">
+              Physical sticker count ready for thermal printing and blister-pack attachment (local preview — no external pharmacy API).
+            </p>
             {previewOpen && (
-              <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs font-semibold text-teal-950 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-100">
-                <p className="font-extrabold">
-                  Sticker sheet ready for local print/labelling (demo preview — no external pharmacy API connected):
-                </p>
-                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-around rounded-xl border border-teal-100 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/50">
+                  <div className="flex flex-col items-center">
+                    <span className="mb-1 grid h-9 w-9 place-items-center rounded-full bg-yellow-300 text-slate-950 border border-slate-900">
+                      <Sun className="h-5 w-5" />
+                    </span>
+                    <span className="text-lg font-extrabold text-yellow-700 dark:text-yellow-300">
+                      {prescriptions.filter((p) => p.marker === "yellow_sun").length} pcs
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                      Yellow Strip
+                    </span>
+                  </div>
+                  <div className="h-10 w-px bg-teal-200 dark:bg-teal-800" />
+                  <div className="flex flex-col items-center">
+                    <span className="mb-1 grid h-9 w-9 place-items-center rounded-full bg-green-500 text-slate-950 border border-slate-900">
+                      <Leaf className="h-5 w-5" />
+                    </span>
+                    <span className="text-lg font-extrabold text-green-700 dark:text-green-300">
+                      {prescriptions.filter((p) => p.marker === "green_leaf").length} pcs
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                      Green Strip
+                    </span>
+                  </div>
+                  <div className="h-10 w-px bg-teal-200 dark:bg-teal-800" />
+                  <div className="flex flex-col items-center">
+                    <span className="mb-1 grid h-9 w-9 place-items-center rounded-full bg-blue-600 text-white border border-slate-900">
+                      <Moon className="h-5 w-5" />
+                    </span>
+                    <span className="text-lg font-extrabold text-blue-700 dark:text-blue-300">
+                      {prescriptions.filter((p) => p.marker === "blue_moon").length} pcs
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                      Blue Strip
+                    </span>
+                  </div>
+                </div>
+                <ul className="list-disc space-y-1 pl-5 text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {prescriptions.map((p) => (
                     <li key={p.id}>
                       {STRIP_MARKER_META[p.marker].label}: {p.drugName} ({p.dosagePattern})
