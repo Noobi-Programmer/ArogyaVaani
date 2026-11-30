@@ -331,3 +331,49 @@ export async function synthesizeWithSarvam(
     }
   }
 }
+
+export async function translateWithSarvam(
+  text: string,
+  targetLanguageCode: SupportedLang
+): Promise<string | null> {
+  if (targetLanguageCode === 'en-IN') {
+    return text;
+  }
+  const apiKey = process.env.SARVAM_API_KEY?.trim();
+  if (!apiKey) {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5_000);
+
+  try {
+    const response = await fetch(`${SARVAM_BASE_URL}/translate`, {
+      method: 'POST',
+      headers: {
+        'api-subscription-key': apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        input: text.slice(0, 1000),
+        source_language_code: 'en-IN',
+        target_language_code: targetLanguageCode,
+        model: 'mayura:v1',
+        mode: 'colloquial',
+      }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timer);
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as { translated_text?: string };
+    return data.translated_text?.trim() || null;
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}

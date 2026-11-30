@@ -136,12 +136,18 @@ function MarkerIcon({
   return <Moon className={className} />;
 }
 
+function getAssignedMarkers(rx: PrescriptionItem): readonly StripMarker[] {
+  return rx.markers && rx.markers.length > 0 ? rx.markers : [rx.marker];
+}
+
 function buildLocalizedSpokenLine(
   rx: PrescriptionItem,
   lang: SupportedLang,
   copy: HomeLocaleCopy
 ): string {
-  const markerText = copy.markers[rx.marker];
+  const markerText = getAssignedMarkers(rx)
+    .map((m) => copy.markers[m])
+    .join(", ");
   const timingText =
     rx.foodTiming === "after_food" ? copy.afterFood : copy.beforeFood;
   if (lang === "ta-IN") {
@@ -461,8 +467,7 @@ export function HomeRecoveryCompanion({
           </Card>
         ) : (
           session.activePrescriptions.map((rx) => {
-            const meta = STRIP_MARKER_META[rx.marker];
-            const localizedMarker = copy.markers[rx.marker];
+            const assignedMarkers = getAssignedMarkers(rx);
             const localizedTiming = getTimingLabel(rx.foodTiming);
             const spokenLine = buildLocalizedSpokenLine(
               rx,
@@ -477,15 +482,23 @@ export function HomeRecoveryCompanion({
               >
                 <CardContent className="space-y-2.5 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge
-                      className={cn(
-                        "ta gap-1.5 px-3 py-1 text-xs font-extrabold",
-                        meta.badgeClasses
-                      )}
-                    >
-                      <MarkerIcon marker={rx.marker} className="h-4 w-4" />
-                      {localizedMarker}
-                    </Badge>
+                    <div className="flex flex-wrap gap-1.5">
+                      {assignedMarkers.map((m) => {
+                        const meta = STRIP_MARKER_META[m];
+                        return (
+                          <Badge
+                            key={m}
+                            className={cn(
+                              "ta gap-1.5 px-3 py-1 text-xs font-extrabold",
+                              meta.badgeClasses
+                            )}
+                          >
+                            <MarkerIcon marker={m} className="h-4 w-4" />
+                            {copy.markers[m]}
+                          </Badge>
+                        );
+                      })}
+                    </div>
                     <span className="ta text-xs font-bold text-slate-700 dark:text-slate-300">
                       {rx.dosagePattern} · {localizedTiming}
                     </span>

@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { geminiPool } from '@/lib/geminiPool';
+import { translateWithSarvam } from '@/lib/sarvam';
 import {
   DoctorToPatientSchema,
   SupportedLangSchema,
   type DoctorToPatientResponse,
   type SupportedLang,
 } from '@/types/clinical';
+
+export const maxDuration = 30;
 
 const DoctorToPatientRequestSchema = z.object({
   doctorQuestionEnglish: z.string().trim().min(1).max(600),
@@ -118,6 +121,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
+  if (parsedInput.targetLanguageCode === 'en-IN') {
+    return NextResponse.json(
+      {
+        ok: true,
+        data: {
+          laymanNativeScript: parsedInput.doctorQuestionEnglish,
+          laymanTransliteration: parsedInput.doctorQuestionEnglish,
+          reassuranceNote: 'Direct English question.',
+          translationUnavailable: false,
+        },
+      },
+      { status: 200 }
+    );
+  }
+
   try {
     const systemInstruction = [
       'You are a warm, empathetic Indian outpatient nurse translating a doctor medical question into everyday speech for an elderly patient.',
@@ -135,15 +153,41 @@ export async function POST(request: Request): Promise<NextResponse> {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       responseMimeType: 'application/json',
       temperature: 0.2,
+      timeoutMs: 6_000,
     });
 
-    const parsedJson: unknown = JSON.parse(aiResult.text);
+    const cleanedJson = aiResult.text
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '');
+    const parsedJson: unknown = JSON.parse(cleanedJson);
     const validated = DoctorToPatientSchema.parse(parsedJson);
     return NextResponse.json(
       { ok: true, data: { ...validated, translationUnavailable: false } },
       { status: 200 }
     );
   } catch {
+    // Fast colloquial translation via Sarvam Mayura if Gemini is unavailable or slow
+    const sarvamTranslated = await translateWithSarvam(
+      parsedInput.doctorQuestionEnglish,
+      parsedInput.targetLanguageCode
+    );
+    if (sarvamTranslated) {
+      return NextResponse.json(
+        {
+          ok: true,
+          fallbackMode: true,
+          data: {
+            laymanNativeScript: sarvamTranslated,
+            laymanTransliteration: parsedInput.doctorQuestionEnglish,
+            reassuranceNote: 'Translated via Sarvam Mayura.',
+            translationUnavailable: false,
+          },
+        },
+        { status: 200 }
+      );
+    }
+
     const fallback = buildFallbackTranslation(
       parsedInput.doctorQuestionEnglish,
       parsedInput.targetLanguageCode

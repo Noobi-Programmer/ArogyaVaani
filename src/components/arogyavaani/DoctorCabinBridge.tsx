@@ -154,10 +154,11 @@ export function DoctorCabinBridge({
   const askDoctorQuestion = useCallback(
     async (qEn: string, preTranslated?: string) => {
       setReplyError(null);
-      const usePresetDirectly =
-        Boolean(preTranslated?.trim()) && activeLang === "ta-IN";
+      const matchesPatientScript =
+        Boolean(preTranslated?.trim()) &&
+        activeLang === brief?.patient.languageCode;
 
-      if (usePresetDirectly && preTranslated) {
+      if (matchesPatientScript && preTranslated) {
         setFlashcard({ en: qEn, nativeText: preTranslated });
         setChatLog((prev) => [
           ...prev,
@@ -197,9 +198,7 @@ export function DoctorCabinBridge({
             timestamp: formatTime(),
           },
         ]);
-        if (!res.translationUnavailable) {
-          void playAloud(res.laymanNativeScript, activeLang);
-        }
+        void playAloud(res.laymanNativeScript, activeLang);
       } catch {
         const unavailableText =
           "Translation unavailable — please ask clinic staff.";
@@ -208,11 +207,12 @@ export function DoctorCabinBridge({
           nativeText: unavailableText,
           translationUnavailable: true,
         });
+        void playAloud(unavailableText, "en-IN");
       } finally {
         setTranslating(false);
       }
     },
-    [activeLang, brief?.source, playAloud, translate]
+    [activeLang, brief?.patient.languageCode, brief?.source, playAloud, translate]
   );
 
   const handleSendCustom = async (e: React.FormEvent) => {
@@ -553,17 +553,21 @@ export function DoctorCabinBridge({
             </p>
           </div>
           <div className="flex flex-col gap-3 px-5 pb-5">
-            {!flashcard.translationUnavailable && (
-              <Button
-                type="button"
-                disabled={speaking || translating}
-                onClick={() => void playAloud(flashcard.nativeText, activeLang)}
-                className="min-h-[60px] justify-start gap-3 rounded-2xl bg-teal-700 px-5 text-base font-bold text-white hover:bg-teal-800"
-              >
-                <Volume2 className="h-7 w-7" />
-                <span>{speaking ? "Playing…" : "Play Question Aloud"}</span>
-              </Button>
-            )}
+            <Button
+              type="button"
+              disabled={speaking || translating}
+              onClick={() => {
+                const isAsciiOnly = /^[\x00-\x7F]*$/.test(flashcard.nativeText);
+                void playAloud(
+                  flashcard.nativeText,
+                  isAsciiOnly ? "en-IN" : activeLang
+                );
+              }}
+              className="min-h-[60px] justify-start gap-3 rounded-2xl bg-teal-700 px-5 text-base font-bold text-white hover:bg-teal-800"
+            >
+              <Volume2 className="h-7 w-7" />
+              <span>{speaking ? "Playing…" : "Play Question Aloud"}</span>
+            </Button>
 
             <Button
               type="button"

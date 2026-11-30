@@ -117,6 +117,7 @@ export const PrescriptionItemSchema = z.object({
   dosagePattern: z.string().min(1),
   foodTiming: FoodTimingSchema,
   marker: StripMarkerSchema,
+  markers: z.array(StripMarkerSchema).min(1).optional(),
   purposeSimple: z.string().min(1),
   sideEffectsSimple: z.string().min(1),
   clinicianConfirmed: z.boolean().optional(),

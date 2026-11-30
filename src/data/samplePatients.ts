@@ -218,6 +218,7 @@ export const SAMPLE_PATIENT_SCENARIOS: readonly SamplePatientScenario[] = [
         dosagePattern: '1-0-1',
         foodTiming: 'after_food',
         marker: 'yellow_sun',
+        markers: ['yellow_sun', 'blue_moon'],
         purposeSimple: 'Clinician-confirmed: prescribed for fever and throat pain',
         sideEffectsSimple: 'Take after food as scheduled',
         clinicianConfirmed: true,
