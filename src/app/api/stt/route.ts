@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { transcribeWithSarvam } from '@/lib/sarvam';
 import { SarvamSttModeSchema, type SarvamSttMode } from '@/types/clinical';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB safety cap
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const limited = enforceRateLimit(request, 'api-stt', 60, 60_000);
+  if (limited) return limited;
+
   try {
     const formData = await request.formData();
     const audioEntry = formData.get('file');

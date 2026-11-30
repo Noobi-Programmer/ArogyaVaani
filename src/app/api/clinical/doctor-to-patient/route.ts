@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { geminiPool } from '@/lib/geminiPool';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { translateWithSarvam } from '@/lib/sarvam';
 import {
   DoctorToPatientSchema,
@@ -90,6 +91,9 @@ function buildFallbackTranslation(
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const limited = enforceRateLimit(request, 'clinical-doctor-to-patient', 60, 60_000);
+  if (limited) return limited;
+
   let parsedInput: z.infer<typeof DoctorToPatientRequestSchema>;
 
   try {

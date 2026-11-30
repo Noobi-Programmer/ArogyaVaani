@@ -601,6 +601,10 @@ export function HomeRecoveryCompanion({
             </small>
           </span>
         </Button>
+
+        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold leading-snug text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
+          Safety Scope: Automated screening checks specific red flags (chest pain, severe breathlessness, fainting, face/throat swelling). For any severe or sudden unlisted emergency, call 112 or go to the nearest hospital immediately.
+        </p>
       </div>
 
       {errorMsg && (

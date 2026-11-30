@@ -31,10 +31,12 @@ ArogyaVaani helps bridge the language gap between vernacular-speaking patients a
 
 | Feature | Requires `SARVAM_API_KEY` | Requires `GEMINI_API_KEYS` | Behaviour When Missing |
 | --- | --- | --- | --- |
-| Live Mic STT (`/api/stt`) | Yes | No | Returns explicit `keyMissing` prompt; does not fabricate transcripts |
+| Live Mic Voice Flows (Waiting Room Mic, Patient Reply Mic, Home Q&A Mic, Check-in Mic via `/api/stt`) | Yes | No (downstream clinical routes have deterministic fallbacks) | Mic flows require `SARVAM_API_KEY`; when absent `/api/stt` returns explicit `keyMissing` prompt and never fabricates transcripts |
 | Indic TTS (`/api/tts`) | Yes | No | Falls back gracefully to browser `window.speechSynthesis` |
-| Clinical Brief / Translation / Q&A / Check-in | No | Yes | Falls back to deterministic safety rules + visible `FALLBACK` badge (`Translation unavailable — ask staff` for unverified translations) |
+| Clinical JSON Endpoints (`/api/clinical/*`) | No (`doctor-to-patient` uses `mayura:v1` if present) | Yes | Falls back to deterministic safety rules (`neutral` safe check-in fallback unless explicit improvement or symptom rule matches) + visible `FALLBACK` badge (`Translation unavailable — ask staff` for unverified translations) |
 | Preloaded Demo Samples | No | No | Marked visibly as `DEMO` (never labelled as live mic output) |
+
+- **Check-in Emergency Screening Scope:** Automated screening checks specific high-risk flags (chest pain, severe breathing trouble, fainting, face/throat swelling). Unlisted severe symptoms require calling India ERSS **112** or seeking urgent hospital care immediately.
 
 ---
 

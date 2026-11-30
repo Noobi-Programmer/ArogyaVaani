@@ -24,6 +24,32 @@ export interface GeminiGenerateOptions {
   maxOutputTokens?: number;
   responseMimeType?: "text/plain" | "application/json";
   timeoutMs?: number;
+  totalTimeoutMs?: number;
+}
+
+export class GeminiPoolError extends Error {
+  readonly code:
+    | "GEMINI_POOL_NO_KEYS"
+    | "GEMINI_BUDGET_EXHAUSTED"
+    | "GEMINI_POOL_EXHAUSTED";
+  readonly attempts: number;
+  readonly elapsedMs: number;
+
+  constructor(
+    code:
+      | "GEMINI_POOL_NO_KEYS"
+      | "GEMINI_BUDGET_EXHAUSTED"
+      | "GEMINI_POOL_EXHAUSTED",
+    message: string,
+    attempts: number,
+    elapsedMs: number
+  ) {
+    super(message);
+    this.name = "GeminiPoolError";
+    this.code = code;
+    this.attempts = attempts;
+    this.elapsedMs = elapsedMs;
+  }
 }
 
 export interface GeminiGenerateResult {
@@ -95,13 +121,29 @@ class GeminiKeyPool {
           "gemini-3.7-flash",
           "gemini-3.8-flash",
         ];
-    const perAttemptTimeoutMs = Math.min(options.timeoutMs ?? 25_000, 10_000);
+    const startedAt = Date.now();
+    const totalBudgetMs = Math.max(
+      1_000,
+      options.totalTimeoutMs ?? options.timeoutMs ?? 20_000
+    );
+    const deadline = startedAt + totalBudgetMs;
     const candidateIndices = this.getAvailableIndices();
     let lastError: Error | null = null;
     let attempts = 0;
 
     for (const model of modelsToTry) {
       for (const keyIndex of candidateIndices) {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs < 300) {
+          throw new GeminiPoolError(
+            "GEMINI_BUDGET_EXHAUSTED",
+            `GEMINI_BUDGET_EXHAUSTED: Retry budget (${totalBudgetMs}ms) reached after ${attempts} attempts.`,
+            attempts,
+            Date.now() - startedAt
+          );
+        }
+
+        const perAttemptTimeoutMs = Math.min(10_000, remainingMs);
         attempts++;
         const apiKey = this.keys[keyIndex];
         if (!apiKey) {
@@ -209,7 +251,12 @@ class GeminiKeyPool {
 
     throw (
       lastError ??
-      new Error("GEMINI_POOL_EXHAUSTED: All configured API keys failed.")
+      new GeminiPoolError(
+        "GEMINI_POOL_EXHAUSTED",
+        "GEMINI_POOL_EXHAUSTED: All configured API keys failed.",
+        attempts,
+        Date.now() - startedAt
+      )
     );
   }
 }

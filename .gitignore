@@ -31,3 +31,7 @@ playwright/.cache/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+
+# Python artifacts
+__pycache__/
+*.py[cod]

@@ -54,6 +54,13 @@ function getRxMarkers(rx: PrescriptionItem): readonly StripMarker[] {
   return rx.markers && rx.markers.length > 0 ? rx.markers : [rx.marker];
 }
 
+function dosagePatternFromMarkers(markers: readonly StripMarker[]): string {
+  const m = markers.includes("yellow_sun") ? 1 : 0;
+  const a = markers.includes("green_leaf") ? 1 : 0;
+  const n = markers.includes("blue_moon") ? 1 : 0;
+  return `${m}-${a}-${n}`;
+}
+
 function MarkerIcon({
   marker,
   className,
@@ -103,12 +110,15 @@ export function RxMarkerAssignment({
 
   const toggleFormMarker = (m: StripMarker) => {
     setSelectedMarkers((prev) => {
-      if (prev.includes(m)) {
-        return prev.length > 1 ? prev.filter((item) => item !== m) : prev;
-      }
-      return MARKER_LIST.filter(
-        (candidate) => candidate === m || prev.includes(candidate)
-      );
+      const next = prev.includes(m)
+        ? prev.length > 1
+          ? prev.filter((item) => item !== m)
+          : prev
+        : MARKER_LIST.filter(
+            (candidate) => candidate === m || prev.includes(candidate)
+          );
+      setDosagePattern(dosagePatternFromMarkers(next));
+      return next;
     });
   };
 
@@ -169,6 +179,7 @@ export function RxMarkerAssignment({
         }
         return {
           ...item,
+          dosagePattern: dosagePatternFromMarkers(nextMarkers),
           marker: nextMarkers[0] ?? item.marker,
           markers: nextMarkers,
         };

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { geminiPool } from '@/lib/geminiPool';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import {
   PrescriptionItemSchema,
   STRIP_MARKER_META,
@@ -14,7 +15,7 @@ import {
 const MedicineQaRequestSchema = z.object({
   patientQuestionTranscript: z.string().trim().min(1).max(600),
   languageCode: SupportedLangSchema,
-  activePrescriptions: z.array(PrescriptionItemSchema),
+  activePrescriptions: z.array(PrescriptionItemSchema).max(20),
 });
 
 const MedicineQaResponseSchema = z.object({
@@ -47,36 +48,77 @@ const CLARIFY_MEDICINE_MESSAGES: Record<SupportedLang, string> = {
   'en-IN': 'You have multiple medicines. Please say the medicine name or its visual marker (Yellow Sun, Green Leaf, or Blue Moon).',
 };
 
+function getItemMarkers(rx: PrescriptionItem): readonly StripMarker[] {
+  return rx.markers && rx.markers.length > 0 ? rx.markers : [rx.marker];
+}
+
+function detectExplicitMarkerInQuestion(questionLower: string): StripMarker | null {
+  if (
+    questionLower.includes('yellow sun') ||
+    questionLower.includes('sun') ||
+    questionLower.includes('yellow') ||
+    questionLower.includes('morning') ||
+    questionLower.includes('சூரியன்') ||
+    questionLower.includes('सूरज') ||
+    questionLower.includes('ಸೂರ್ಯ')
+  ) {
+    return 'yellow_sun';
+  }
+  if (
+    questionLower.includes('green leaf') ||
+    questionLower.includes('leaf') ||
+    questionLower.includes('green') ||
+    questionLower.includes('afternoon') ||
+    questionLower.includes('இலை') ||
+    questionLower.includes('पत्ता') ||
+    questionLower.includes('ಎಲೆ')
+  ) {
+    return 'green_leaf';
+  }
+  if (
+    questionLower.includes('blue moon') ||
+    questionLower.includes('moon') ||
+    questionLower.includes('blue') ||
+    questionLower.includes('night') ||
+    questionLower.includes('நிலா') ||
+    questionLower.includes('चाँद') ||
+    questionLower.includes('ಚಂದ್ರ')
+  ) {
+    return 'blue_moon';
+  }
+  return null;
+}
+
 function findExplicitlyReferencedPrescription(
   question: string,
   prescriptions: readonly PrescriptionItem[]
-): PrescriptionItem | null {
+): { item: PrescriptionItem; matchedMarker: StripMarker | null } | null {
   const lower = question.toLowerCase();
+  const explicitMarker = detectExplicitMarkerInQuestion(lower);
 
   for (const rx of prescriptions) {
     const drugBase = rx.drugName.toLowerCase().split(' ')[0] ?? '';
+    const rxMarkers = getItemMarkers(rx);
     if (drugBase.length >= 3 && lower.includes(drugBase)) {
-      return rx;
+      const markerForRef =
+        explicitMarker && rxMarkers.includes(explicitMarker)
+          ? explicitMarker
+          : rxMarkers[0] ?? rx.marker;
+      return { item: rx, matchedMarker: markerForRef };
     }
-    const meta = STRIP_MARKER_META[rx.marker];
-    if (lower.includes(meta.label.toLowerCase())) {
-      return rx;
+    for (const m of rxMarkers) {
+      if (lower.includes(STRIP_MARKER_META[m].label.toLowerCase())) {
+        return { item: rx, matchedMarker: m };
+      }
     }
   }
 
-  let matchedMarker: StripMarker | null = null;
-  if (lower.includes('sun') || lower.includes('yellow') || lower.includes('morning')) {
-    matchedMarker = 'yellow_sun';
-  } else if (lower.includes('leaf') || lower.includes('green') || lower.includes('afternoon')) {
-    matchedMarker = 'green_leaf';
-  } else if (lower.includes('moon') || lower.includes('blue') || lower.includes('night')) {
-    matchedMarker = 'blue_moon';
-  }
-
-  if (matchedMarker) {
-    const byMarker = prescriptions.filter((rx) => rx.marker === matchedMarker);
-    if (byMarker.length === 1) {
-      return byMarker[0] ?? null;
+  if (explicitMarker) {
+    const byMarker = prescriptions.filter((rx) =>
+      getItemMarkers(rx).includes(explicitMarker)
+    );
+    if (byMarker.length === 1 && byMarker[0]) {
+      return { item: byMarker[0], matchedMarker: explicitMarker };
     }
   }
 
@@ -106,12 +148,18 @@ function buildSafeFallbackMedicineAnswer(
     };
   }
 
-  const target =
-    prescriptions.length === 1
-      ? prescriptions[0] ?? null
+  const matched =
+    prescriptions.length === 1 && prescriptions[0]
+      ? {
+          item: prescriptions[0],
+          matchedMarker:
+            detectExplicitMarkerInQuestion(question.toLowerCase()) ??
+            getItemMarkers(prescriptions[0])[0] ??
+            prescriptions[0].marker,
+        }
       : findExplicitlyReferencedPrescription(question, prescriptions);
 
-  if (!target) {
+  if (!matched) {
     return {
       answerNativeScript: CLARIFY_MEDICINE_MESSAGES[languageCode],
       answerEnglishSummary:
@@ -120,26 +168,35 @@ function buildSafeFallbackMedicineAnswer(
     };
   }
 
-  const markerMeta = STRIP_MARKER_META[target.marker];
+  const target = matched.item;
+  const targetMarkers = getItemMarkers(target);
+  const markerLabelJoined = targetMarkers
+    .map((m) => STRIP_MARKER_META[m].label)
+    .join(' + ');
+  const primaryRefMarker =
+    matched.matchedMarker ?? targetMarkers[0] ?? target.marker;
   const timingText =
     target.foodTiming === 'after_food' ? 'after food' : 'before food';
-  const summary = `${markerMeta.label} — ${target.drugName} (${target.dosagePattern}, ${timingText}): ${target.purposeSimple}. Notes: ${target.sideEffectsSimple}.`;
+  const summary = `${markerLabelJoined} — ${target.drugName} (${target.dosagePattern}, ${timingText}): ${target.purposeSimple}. Notes: ${target.sideEffectsSimple}.`;
 
   const nativeTemplates: Record<SupportedLang, string> = {
-    'ta-IN': `${markerMeta.label} குறியீடு உள்ள ${target.drugName}: ${target.purposeSimple}. (${target.dosagePattern}, உணவுக்கு ${target.foodTiming === 'after_food' ? 'பிறகு' : 'முன்பு'}).`,
-    'kn-IN': `${markerMeta.label} ಗುರುತು ಇರುವ ${target.drugName}: ${target.purposeSimple}. (${target.dosagePattern}, ಊಟದ ${target.foodTiming === 'after_food' ? 'ನಂತರ' : 'ಮೊದಲು'}).`,
-    'hi-IN': `${markerMeta.label} मार्कर वाली ${target.drugName}: ${target.purposeSimple} (${target.dosagePattern}, खाने के ${target.foodTiming === 'after_food' ? 'बाद' : 'पहले'})।`,
+    'ta-IN': `${markerLabelJoined} குறியீடு உள்ள ${target.drugName}: ${target.purposeSimple}. (${target.dosagePattern}, உணவுக்கு ${target.foodTiming === 'after_food' ? 'பிறகு' : 'முன்பு'}).`,
+    'kn-IN': `${markerLabelJoined} ಗುರುತು ಇರುವ ${target.drugName}: ${target.purposeSimple}. (${target.dosagePattern}, ಊಟದ ${target.foodTiming === 'after_food' ? 'ನಂತರ' : 'ಮೊದಲು'}).`,
+    'hi-IN': `${markerLabelJoined} मार्कर वाली ${target.drugName}: ${target.purposeSimple} (${target.dosagePattern}, खाने के ${target.foodTiming === 'after_food' ? 'बाद' : 'पहले'})।`,
     'en-IN': summary,
   };
 
   return {
     answerNativeScript: nativeTemplates[languageCode],
     answerEnglishSummary: summary,
-    referencedMarker: target.marker,
+    referencedMarker: primaryRefMarker,
   };
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const limited = enforceRateLimit(request, 'clinical-medicine-qa', 60, 60_000);
+  if (limited) return limited;
+
   let parsedInput: z.infer<typeof MedicineQaRequestSchema>;
 
   try {
@@ -203,13 +260,23 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  if (
-    parsedInput.activePrescriptions.length > 1 &&
-    !findExplicitlyReferencedPrescription(
-      parsedInput.patientQuestionTranscript,
-      parsedInput.activePrescriptions
-    )
-  ) {
+  const explicitMatch =
+    parsedInput.activePrescriptions.length === 1 && parsedInput.activePrescriptions[0]
+      ? {
+          item: parsedInput.activePrescriptions[0],
+          matchedMarker:
+            detectExplicitMarkerInQuestion(
+              parsedInput.patientQuestionTranscript.toLowerCase()
+            ) ??
+            getItemMarkers(parsedInput.activePrescriptions[0])[0] ??
+            parsedInput.activePrescriptions[0].marker,
+        }
+      : findExplicitlyReferencedPrescription(
+          parsedInput.patientQuestionTranscript,
+          parsedInput.activePrescriptions
+        );
+
+  if (parsedInput.activePrescriptions.length > 1 && !explicitMatch) {
     return NextResponse.json(
       {
         ok: true,
@@ -227,16 +294,36 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     const systemInstruction = [
       'You are a careful medication communication assistant for an Indian outpatient.',
-      'Answer STRICTLY using ONLY the fields inside activePrescriptions.',
+      'Answer STRICTLY using ONLY the fields inside activePrescriptions (including matchedPrescription when provided).',
+      'Marker mapping: yellow_sun = Yellow Sun (Morning), green_leaf = Green Leaf (Afternoon), blue_moon = Blue Moon (Night). Check both the markers array and marker field on each prescription.',
+      'Explain drugName, dosagePattern, foodTiming, purposeSimple, and sideEffectsSimple warmly in languageCode native script (answerNativeScript) and concise English (answerEnglishSummary).',
       'NEVER recommend stopping, pausing, skipping, doubling, or changing a dose, and NEVER diagnose or invent clinical details not present in activePrescriptions.',
-      'If the supplied prescription fields do not contain the requested information, state clearly that it is not in the prescription record and advise checking with clinic staff.',
+      'If the supplied prescription fields genuinely do not contain the requested fact (for example, unrelated diet/lab questions), state clearly that it is not in the prescription record and advise checking with clinic staff.',
       'Return ONLY JSON matching { answerNativeScript, answerEnglishSummary, referencedMarker }.',
     ].join(' ');
 
     const prompt = JSON.stringify({
       patientQuestionTranscript: parsedInput.patientQuestionTranscript,
       languageCode: parsedInput.languageCode,
-      activePrescriptions: parsedInput.activePrescriptions,
+      matchedPrescription: explicitMatch
+        ? {
+            drugName: explicitMatch.item.drugName,
+            dosagePattern: explicitMatch.item.dosagePattern,
+            foodTiming: explicitMatch.item.foodTiming,
+            assignedMarkers: getItemMarkers(explicitMatch.item).map(
+              (m) => `${m} (${STRIP_MARKER_META[m].label})`
+            ),
+            referencedMarker: explicitMatch.matchedMarker,
+            purposeSimple: explicitMatch.item.purposeSimple,
+            sideEffectsSimple: explicitMatch.item.sideEffectsSimple,
+          }
+        : null,
+      activePrescriptions: parsedInput.activePrescriptions.map((rx) => ({
+        ...rx,
+        assignedMarkers: getItemMarkers(rx).map(
+          (m) => `${m} (${STRIP_MARKER_META[m].label})`
+        ),
+      })),
     });
 
     const aiResult = await geminiPool.generateContent({
@@ -244,11 +331,26 @@ export async function POST(request: Request): Promise<NextResponse> {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       responseMimeType: 'application/json',
       temperature: 0.1,
+      timeoutMs: 10_000,
     });
 
-    const parsedJson: unknown = JSON.parse(aiResult.text);
+    const cleanedJson = aiResult.text
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '');
+    const parsedJson: unknown = JSON.parse(cleanedJson);
     const validated = MedicineQaResponseSchema.parse(parsedJson);
-    return NextResponse.json({ ok: true, data: validated }, { status: 200 });
+    return NextResponse.json(
+      {
+        ok: true,
+        data: {
+          ...validated,
+          referencedMarker:
+            validated.referencedMarker ?? explicitMatch?.matchedMarker ?? null,
+        },
+      },
+      { status: 200 }
+    );
   } catch {
     const fallback = buildSafeFallbackMedicineAnswer(
       parsedInput.patientQuestionTranscript,

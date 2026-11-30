@@ -68,18 +68,25 @@ export default function App() {
   }, [isDark]);
 
   const handleConfirmIntake = (fullPayload: IntakeSessionPayload) => {
-    setSession((prev) => ({
-      ...prev,
+    const freshSessionId = `${fullPayload.bridgeBrief.patient.id}-${Date.now()}`;
+    setSession({
+      id: freshSessionId,
       name: fullPayload.patientName,
-      age: fullPayload.patientAge ?? prev.age,
+      age: fullPayload.patientAge,
       languageCode: fullPayload.languageCode,
       source: fullPayload.source,
       activePrescriptions:
         fullPayload.suggestedPrescriptions !== undefined
           ? [...fullPayload.suggestedPrescriptions]
-          : prev.activePrescriptions,
-    }));
-    setSessionBrief(fullPayload.bridgeBrief);
+          : [],
+    });
+    setSessionBrief({
+      ...fullPayload.bridgeBrief,
+      patient: {
+        ...fullPayload.bridgeBrief.patient,
+        id: freshSessionId,
+      },
+    });
     setSessionQuestions(fullPayload.bridgeQuestions);
     setActive("s2");
   };
@@ -152,6 +159,7 @@ export default function App() {
       </div>
       <div className={active === "s2" ? "block" : "hidden"}>
         <DoctorCabinBridge
+          key={session.id}
           brief={sessionBrief}
           presetQuestions={sessionQuestions}
           languageCode={session.languageCode}
@@ -171,6 +179,7 @@ export default function App() {
       </div>
       <div className={active === "s4" ? "block" : "hidden"}>
         <HomeRecoveryCompanion
+          key={session.id}
           session={session}
           onAskMedicine={askMedicineQuestion}
           onSubmitCheckin={submitRecoveryCheckin}

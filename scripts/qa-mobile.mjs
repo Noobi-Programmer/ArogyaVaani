@@ -42,8 +42,35 @@ import { chromium } from "playwright";
 
     // Confirm Home Companion received the shared demo prescriptions & Tamil localization
     await page.getByRole("button", { name: "4. Home" }).click();
-    await page.waitForSelector("text=உங்கள் மருந்துகள்");
+    await page.waitForSelector("text=உங்கள் மருந்துகள் (3)");
     await page.waitForSelector("text=அறிவுரைகளைக் கேட்க");
+
+    // Verify Rx 7-combination grid & marker toggle sync (1-1-1 -> all 3 markers, toggle Green Leaf off -> 1-0-1)
+    await page.getByRole("button", { name: "3. Rx" }).click();
+    await page.getByRole("button", { name: /1-1-1/i }).click();
+    const formSun = page.locator("form").getByRole("button", { name: "Yellow Sun" });
+    const formLeaf = page.locator("form").getByRole("button", { name: "Green Leaf" });
+    const formMoon = page.locator("form").getByRole("button", { name: "Blue Moon" });
+    if (
+      (await formSun.getAttribute("aria-pressed")) !== "true" ||
+      (await formLeaf.getAttribute("aria-pressed")) !== "true" ||
+      (await formMoon.getAttribute("aria-pressed")) !== "true"
+    ) {
+      throw new Error("1-1-1 schedule did not select all 3 markers!");
+    }
+    await formLeaf.click();
+    const grid101 = page.getByRole("button", { name: /1-0-1/i });
+    if ((await grid101.getAttribute("aria-pressed")) !== "true") {
+      throw new Error("Toggling Green Leaf off from 1-1-1 did not sync schedule back to 1-0-1!");
+    }
+
+    // Verify strict session & prescription reset when loading a second patient on Intake
+    await page.getByRole("button", { name: "1. Intake" }).click();
+    await page.getByRole("button", { name: /Demo: Hinglish/i }).click();
+    await page.getByRole("button", { name: /Confirm & Open Doctor Bridge/i }).click();
+    await page.getByRole("button", { name: "4. Home" }).click();
+    await page.waitForSelector("text=नमस्ते, Ramesh Verma");
+    await page.waitForSelector("text=आपकी सक्रिय दवाइयाँ (2)");
 
     // Toggle dark mode and verify zero overflow + .dark class applied
     await page.getByRole("button", { name: /Switch to dark mode/i }).click();
